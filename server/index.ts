@@ -19,7 +19,6 @@ const handle = app.getRequestHandler()
 app.prepare().then(() => {
   const server = express()
 
-  // IMPORTANT
   server.use(bodyParser.json())
   server.use(cookieParser())
 
@@ -27,10 +26,6 @@ app.prepare().then(() => {
   server.use("/api/auth", authRouter)
   server.use("/api/profile", profileRouter)
   server.use("/api/applications", applicationsRouter)
-
-  server.get("/applications/:id", (req, res) => {
-  return app.render(req, res, "/applications/[id]", { id: req.params.id })
-})
 
   // Next handles pages
   server.all("*", (req, res) => handle(req, res))

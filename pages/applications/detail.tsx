@@ -12,8 +12,14 @@ import Grid from "@material-ui/core/Grid"
 import Card from "@material-ui/core/Card"
 import CardContent from "@material-ui/core/CardContent"
 
+import Stepper from "@material-ui/core/Stepper"
+import Step from "@material-ui/core/Step"
+import StepLabel from "@material-ui/core/StepLabel"
+
 type ApplicationType = "INDIVIDUAL" | "BUSINESS"
 type ProductType = "ACCOUNT" | "LOAN" | "CARD" | "INSURANCE"
+
+type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
 
 interface ApplicationDoc {
   _id: string
@@ -29,7 +35,7 @@ interface ApplicationDoc {
   amountRequested: number
   country: string
 
-  currentStage: string
+  currentStage: StageType
   currentStatus: string
 
   createdAt: string
@@ -82,7 +88,7 @@ class ApplicationDetail extends React.Component<any, State> {
     }
   }
 
-  getStageChipColor = (stage: string) => {
+  getStageChipColor = (stage: StageType) => {
     if (stage === "INFO") return "default"
     if (stage === "KYC") return "primary"
     if (stage === "UNDERWRITING") return "secondary"
@@ -98,8 +104,33 @@ class ApplicationDetail extends React.Component<any, State> {
     return "default"
   }
 
+  getStepperIndex = (stage: StageType): number => {
+    if (stage === "INFO") return 0
+    if (stage === "KYC") return 1
+    if (stage === "UNDERWRITING") return 2
+    if (stage === "DECISION") return 3
+    return 0
+  }
+
+  goToCurrentStep = () => {
+    const app = this.state.application
+    if (!app) return
+
+    const id = app._id
+
+    if (app.currentStage === "INFO") Router.push(`/applications/info?id=${id}`)
+    else if (app.currentStage === "KYC")
+      Router.push(`/applications/kyc?id=${id}`)
+    else if (app.currentStage === "UNDERWRITING")
+      Router.push(`/applications/underwriting?id=${id}`)
+    else if (app.currentStage === "DECISION")
+      Router.push(`/applications/decision?id=${id}`)
+  }
+
   render() {
     const app = this.state.application
+
+    const steps = ["Info", "KYC", "Underwriting", "Decision"]
 
     return (
       <div style={{ padding: 24, maxWidth: 1100, margin: "0 auto" }}>
@@ -215,7 +246,7 @@ class ApplicationDetail extends React.Component<any, State> {
               </CardContent>
             </Card>
 
-            {/* Next actions */}
+            {/* Workflow Stepper */}
             <Paper
               style={{
                 marginTop: 18,
@@ -224,14 +255,43 @@ class ApplicationDetail extends React.Component<any, State> {
               }}
             >
               <Typography variant="title" style={{ fontWeight: 700 }}>
-                Next Step
+                Application Lifecycle
               </Typography>
 
-              <Typography style={{ marginTop: 8, color: "#555" }}>
-                Current stage is <b>{app.currentStage}</b>. On Day 3 we will add
-                the Stepper UI (Info → KYC → Underwriting → Decision) and a
-                “Continue” button.
-              </Typography>
+              <div style={{ marginTop: 14 }}>
+                <Stepper activeStep={this.getStepperIndex(app.currentStage)}>
+                  {steps.map(label => (
+                    <Step key={label}>
+                      <StepLabel>{label}</StepLabel>
+                    </Step>
+                  ))}
+                </Stepper>
+              </div>
+
+              <Divider style={{ marginTop: 18, marginBottom: 14 }} />
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 12
+                }}
+              >
+                <Typography style={{ color: "#555" }}>
+                  Current stage is <b>{app.currentStage}</b>. Click Continue to
+                  proceed.
+                </Typography>
+
+                <Button
+                  variant="raised"
+                  color="primary"
+                  onClick={this.goToCurrentStep}
+                >
+                  Continue →
+                </Button>
+              </div>
             </Paper>
           </div>
         )}

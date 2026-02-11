@@ -18,12 +18,15 @@ app.prepare().then(() => {
 
   // Middlewares
   server.use(cors());
-  server.use(express.json()); // fixes req.body undefined
+  server.use(express.json());
   server.use(express.urlencoded({ extended: true }));
 
   // API routes
-  const authRouter = require("./routes/auth"); // CommonJS require
+  const authRouter = require("./routes/auth");
+  const applicationsRouter = require("./routes/applications");
+
   server.use("/api/auth", authRouter);
+  server.use("/api/applications", applicationsRouter);
 
   // Next.js pages
   server.all("*", (req, res) => {

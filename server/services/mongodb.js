@@ -1,20 +1,16 @@
-// server/services/mongodb.js
 const { MongoClient } = require("mongodb");
 
-const url = "mongodb://localhost:27017";
-const dbName = "legacy_app";
+const uri = "mongodb://localhost:27017"; // or your real URI
+const client = new MongoClient(uri);
 
-let db = null;
+let db;
 
 async function connect() {
-  if (db) return db;
-
-  const client = await MongoClient.connect(url, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
-
-  db = client.db(dbName);
+  if (!db) {
+    await client.connect();
+    db = client.db("your_db_name"); // change if needed
+    console.log("MongoDB connected");
+  }
   return db;
 }
 

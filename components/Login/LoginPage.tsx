@@ -36,7 +36,9 @@ const handleLogin = async (e) => {
       console.log("Login success:", data);
 
       // ✅ Save token in localStorage
+     // localStorage.setItem("token", data.token);
       localStorage.setItem("token", data.token);
+      localStorage.setItem("role", data.role);   // ✅ save role
 
       // Redirect to dashboard
       window.location.href = "/dashboard";

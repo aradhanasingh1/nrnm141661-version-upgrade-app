@@ -3,6 +3,9 @@ const next = require("next");
 const bodyParser = require("body-parser");
 const { connect } = require("../mongodb");
 
+// import your applications router
+const applicationsRouter = require("./routes/applications");
+
 const dev = process.env.NODE_ENV !== "production";
 const app = next({ dev });
 const handle = app.getRequestHandler();
@@ -10,6 +13,9 @@ const handle = app.getRequestHandler();
 app.prepare().then(() => {
   const server = express();
   server.use(bodyParser.json());
+
+  // ✅ Mount your applications API here
+  server.use("/api/applications", applicationsRouter);
 
   // Signup route
   server.post("/api/signup", async (req, res) => {

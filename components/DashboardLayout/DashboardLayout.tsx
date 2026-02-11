@@ -10,13 +10,34 @@ import ListItem from '@material-ui/core/ListItem'
 import ListItemText from '@material-ui/core/ListItemText'
 import Divider from '@material-ui/core/Divider'
 
+import CreateApplication from '../application/CreateApplication'
+import ViewApplications from '../application/ViewApplications'
+
 interface Props {
   children: React.ReactNode;
   role: string; // 'admin' or 'user'
 }
 
 const DashboardLayout: React.FC<Props> = ({ children, role }) => {
+   const [open, setOpen] = useState(false);
+   const [currentView, setCurrentView] = useState('')
   const drawerWidth = 240;
+
+  const onMenuSelect = (viewName: string) => {
+    setCurrentView(viewName)
+  }
+
+  const renderContent = () => {
+    switch (currentView) {
+      case 'CREATE_APP':
+        return <CreateApplication />
+      case 'VIEW_APP':
+        return <ViewApplications />
+      case 'OVERVIEW':
+      default:
+        return <div>Welcome to the Dashboard</div>
+    }
+  }
 
   const handleLogout = async () => {
     try {
@@ -64,14 +85,23 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
               </ListItem>
             </React.Fragment>
           ) : (
-            <React.Fragment>
-              <ListItem button>
-                <ListItemText primary="My Profile" />
+            <List>
+              <ListItem button onClick={() => setOpen(!open)}>
+                <ListItemText primary="Applications" />
               </ListItem>
-              <ListItem button>
-                <ListItemText primary="My Activity" />
-              </ListItem>
-            </React.Fragment>
+
+              {open && (
+                <>
+                  <ListItem button onClick={() => onMenuSelect('CREATE_APP')}>
+                    <ListItemText primary="Create Application" />
+                  </ListItem>
+                  <ListItem button onClick={() => onMenuSelect('VIEW_APP')}>
+                    <ListItemText primary="View Applications" />
+                  </ListItem>
+                </>
+              )}
+
+            </List>
           )}
         </List>
       </Drawer>
@@ -85,6 +115,7 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
         backgroundColor: '#fafafa' 
       }}>
         {children}
+        {renderContent()}
       </main>
     </div>
   )

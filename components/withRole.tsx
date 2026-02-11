@@ -28,7 +28,7 @@ export default function withRole(Wrapped: any, roles: string[]) {
     }
 
     render() {
-      if (this.state.loading) return <div>Loading...</div>
+      // if (this.state.loading) return <div>Loading...</div>
       return <Wrapped {...this.props} />
     }
   }

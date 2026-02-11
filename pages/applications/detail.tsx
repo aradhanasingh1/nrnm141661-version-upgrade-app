@@ -1,6 +1,7 @@
 import React from "react"
 import Router, { withRouter } from "next/router"
 import withRole from "../../components/withRole"
+import AppLayout from "../../components/Layout/AppLayout"
 
 import Paper from "@material-ui/core/Paper"
 import Typography from "@material-ui/core/Typography"
@@ -18,7 +19,6 @@ import StepLabel from "@material-ui/core/StepLabel"
 
 type ApplicationType = "INDIVIDUAL" | "BUSINESS"
 type ProductType = "ACCOUNT" | "LOAN" | "CARD" | "INSURANCE"
-
 type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
 
 interface ApplicationDoc {
@@ -129,24 +129,25 @@ class ApplicationDetail extends React.Component<any, State> {
 
   render() {
     const app = this.state.application
-
     const steps = ["Info", "KYC", "Underwriting", "Decision"]
 
     return (
-      <div style={{ padding: 24, maxWidth: 1100, margin: "0 auto" }}>
-        {/* Header */}
+      <AppLayout title="Application Detail">
+        {/* TOP BAR */}
         <div
           style={{
             display: "flex",
-            alignItems: "center",
             justifyContent: "space-between",
-            marginBottom: 16
+            alignItems: "center",
+            marginBottom: 14,
+            flexWrap: "wrap",
+            gap: 12
           }}
         >
           <Button onClick={() => Router.push("/applications")}>← Back</Button>
 
           {app && (
-            <div style={{ display: "flex", gap: 10 }}>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <Chip
                 label={`Stage: ${app.currentStage}`}
                 color={this.getStageChipColor(app.currentStage)}
@@ -159,7 +160,7 @@ class ApplicationDetail extends React.Component<any, State> {
           )}
         </div>
 
-        {/* Loading */}
+        {/* LOADING */}
         {this.state.loading && (
           <Paper style={{ padding: 30, textAlign: "center" }}>
             <CircularProgress />
@@ -169,7 +170,7 @@ class ApplicationDetail extends React.Component<any, State> {
           </Paper>
         )}
 
-        {/* Error */}
+        {/* ERROR */}
         {!this.state.loading && this.state.error && (
           <Paper style={{ padding: 20 }}>
             <Typography style={{ color: "red", fontWeight: 600 }}>
@@ -178,10 +179,10 @@ class ApplicationDetail extends React.Component<any, State> {
           </Paper>
         )}
 
-        {/* Content */}
+        {/* CONTENT */}
         {!this.state.loading && app && (
           <div>
-            {/* Summary Card */}
+            {/* SUMMARY */}
             <Card style={{ borderRadius: 12 }}>
               <CardContent>
                 <Typography variant="title" style={{ fontWeight: 700 }}>
@@ -246,7 +247,7 @@ class ApplicationDetail extends React.Component<any, State> {
               </CardContent>
             </Card>
 
-            {/* Workflow Stepper */}
+            {/* STEPPER */}
             <Paper
               style={{
                 marginTop: 18,
@@ -295,7 +296,7 @@ class ApplicationDetail extends React.Component<any, State> {
             </Paper>
           </div>
         )}
-      </div>
+      </AppLayout>
     )
   }
 }

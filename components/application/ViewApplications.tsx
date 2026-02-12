@@ -11,7 +11,7 @@ import {
   TextField,
   Button
 } from '@material-ui/core'
-import ApplicationDetail from '../application/ApplicationDetail'
+import ApplicationDetail from './ApplicationDetailStepper'
 
 interface Application {
   applicationNumber: string
@@ -25,7 +25,12 @@ interface Application {
   purposeDescription: string
 }
 
-const ViewApplications: React.FC = () => {
+interface Props {
+  onMenuSelect: (view: string) => void; // Define the prop type
+  onMenuSelect2: (view: string, applicationNumber: string) => void; // Define the prop type
+}
+
+const ViewApplications: React.FC<Props> = ({ onMenuSelect, onMenuSelect2 }) => {
   const [applications, setApplications] = useState<Application[]>([])
   const [searchValue, setSearchValue] = useState('')
   const [selectedApplication, setSelectedApplication] = useState<string | null>(null)
@@ -71,10 +76,6 @@ const ViewApplications: React.FC = () => {
 
   return (
     <>
-      {/* 👇 APPLICATION DETAIL + STEPPER */}
-      {selectedApplication && (
-        <ApplicationDetail applicationNumber={selectedApplication} />
-      )}
       {/* 🔍 SEARCH + TABLE */}
       <Paper style={{ padding: 24, width: '100%', overflowX: 'auto' }}>
         <Typography variant="title" gutterBottom>
@@ -100,6 +101,13 @@ const ViewApplications: React.FC = () => {
             onClick={fetchAllApplications}
           >
             Reset
+          </Button>
+
+          <Button
+            variant="outlined"
+           onClick={() => onMenuSelect('CREATE_APP')}
+          >
+            create
           </Button>
         </div>
 
@@ -131,7 +139,7 @@ const ViewApplications: React.FC = () => {
                 key={app.applicationNumber}
                 hover
                 style={{ cursor: 'pointer' }}
-                onClick={() => setSelectedApplication(app.applicationNumber)}
+                onClick={() => onMenuSelect2('APP_DETAIL', app.applicationNumber)} // Pass the application number on click
               >
                 <TableCell>{app.applicationNumber}</TableCell>
                 <TableCell>{app.applicantName}</TableCell>

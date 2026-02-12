@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import axios from 'axios'
-import ApplicationType from '../../types/ApplicationType'
-import PurposeType from '../../types/PurposeType'
-import CurrencyType from '../../types/CurrencyType'
+import ApplicationType from '../../server/types/ApplicationType'
+import PurposeType from '../../server/types/PurposeType'
+import CurrencyType from '../../server/types/CurrencyType'
 
 import {
     Paper,
@@ -12,7 +12,12 @@ import {
     MenuItem
 } from '@material-ui/core'
 
-const CreateApplication: React.FC = () => {
+// 1. Define the Props interface to accept the navigation function
+interface Props {
+    onMenuSelect: (view: string) => void;
+}
+
+const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
     const [name, setName] = useState('')
     const [amount, setAmount] = useState('')
     const [applicantEmail, setApplicantEmail] = useState('')
@@ -25,42 +30,50 @@ const CreateApplication: React.FC = () => {
     const [currency, setCurrency] = useState<CurrencyType>(CurrencyType.INR);
 
     const submit = async () => {
-  try {
-    const response = await axios.post('/api/application/create', {
-      applicantName: name,
-      applicantEmail,
-      applicantPhone,
-      amount: Number(amount),
-      currency,
-      applicationType,
-      purpose,
-      purposeDescription
-    })
+        try {
+            const response = await axios.post('/api/application/create', {
+                applicantName: name,
+                applicantEmail,
+                applicantPhone,
+                amount: Number(amount),
+                currency,
+                applicationType,
+                purpose,
+                purposeDescription
+            })
 
-    alert(
-      `Application created successfully! Your application number is ${response.data.applicationNumber}`
-    )
-  } catch (err: any) {
-    if (err.response && err.response.status === 400) {
-      alert(`Validation error: ${err.response.data.message}`)
-      return
+            alert(
+                `Application created successfully! Your application number is ${response.data.applicationNumber}`
+            )
+
+            // 2. REDIRECT TO VIEW PAGE AFTER SUCCESS
+            onMenuSelect('VIEW_APP');
+
+        } catch (err: any) {
+            if (err.response && err.response.status === 400) {
+                alert(`Validation error: ${err.response.data.message}`)
+                return
+            }
+
+            if (err.response && err.response.status === 409) {
+                alert(err.response.data.message)
+                return
+            }
+
+            console.error('Create application failed', err)
+            alert('Something went wrong. Please try again.')
+        }
     }
-
-    if (err.response && err.response.status === 409) {
-      alert(err.response.data.message)
-      return
-    }
-
-    console.error('Create application failed', err)
-    alert('Something went wrong. Please try again.')
-  }
-}
 
     return (
-        <Paper style={{ padding: 24,  width: '100%' }}>
-            <Typography variant="title" gutterBottom>
-                Create Application
-            </Typography>
+        <Paper style={{ padding: 24, width: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                <Typography variant="title">
+                    Create Application
+                </Typography>
+                {/* 3. Optional: Add a back button for better UX */}
+                <Button onClick={() => onMenuSelect('VIEW_APP')}>Back to List</Button>
+            </div>
 
             <TextField
                 select
@@ -72,14 +85,9 @@ const CreateApplication: React.FC = () => {
                     setApplicationType(e.target.value as ApplicationType)
                 }
             >
-                <MenuItem value={ApplicationType.PERSONAL}>
-                    Personal
-                </MenuItem>
-                <MenuItem value={ApplicationType.BUSINESS}>
-                    Business
-                </MenuItem>
+                <MenuItem value={ApplicationType.PERSONAL}>Personal</MenuItem>
+                <MenuItem value={ApplicationType.BUSINESS}>Business</MenuItem>
             </TextField>
-
 
             <TextField
                 label="Applicant Name"
@@ -96,7 +104,6 @@ const CreateApplication: React.FC = () => {
                 value={applicantEmail}
                 onChange={e => setApplicantEmail(e.target.value)}
             />
-
 
             <TextField
                 label="Applicant Phone"
@@ -125,10 +132,7 @@ const CreateApplication: React.FC = () => {
                 }
             >
                 <MenuItem value={CurrencyType.INR}>INR (₹)</MenuItem>
-                {/* <MenuItem value={CurrencyType.USD}>USD ($)</MenuItem> */}
-                {/* <MenuItem value={CurrencyType.EUR}>EUR (€)</MenuItem> */}
             </TextField>
-
 
             <TextField
                 select
@@ -159,13 +163,22 @@ const CreateApplication: React.FC = () => {
                 placeholder="Describe the purpose of the credit application"
             />
 
-            <Button
-                color="primary"
-                variant="contained"
-                onClick={submit}
-            >
-                Submit
-            </Button>
+            <div style={{ marginTop: 24 }}>
+                <Button
+                    color="primary"
+                    variant="contained"
+                    onClick={submit}
+                    style={{ marginRight: 12 }}
+                >
+                    Submit
+                </Button>
+                <Button
+                    variant="outlined"
+                    onClick={() => onMenuSelect('VIEW_APP')}
+                >
+                    Cancel
+                </Button>
+            </div>
         </Paper>
     )
 }

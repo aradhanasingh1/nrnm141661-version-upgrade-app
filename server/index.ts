@@ -136,6 +136,7 @@ import cookieParser from 'cookie-parser';
 // Note: Using .default because of how TS handles some ES modules in your setup
 import authRoutes from './routes/auth'; 
 const applicationRouter = require('./routes/applications').default
+const adminApiRouter = require('./routes/adminapi').default
 const apiRoutes = require('./routes/api');
 
 
@@ -159,7 +160,7 @@ app.prepare().then(() => {
   // Mount the general API routes (Profile/Protected data)
   server.use('/api', apiRoutes);
   server.use('/api/application', applicationRouter)
-
+  server.use('/api/admin', adminApiRouter)
   // 3. Next.js Page Handling
   // This handles all frontend routes (/, /login, etc.)
   server.all('*', (req: Request, res: Response) => {

@@ -29,6 +29,66 @@ const CreateApplicationSchema = z.object({
 })
 
 /**
+ * INFO STEP SCHEMA (Day 4)
+ * This includes all fields you mentioned.
+ */
+const InfoSchema = z.object({
+  // Personal
+  dob: z.string().min(4, "DOB is required").max(30),
+  gender: z.enum(["MALE", "FEMALE", "OTHER"]),
+  maritalStatus: z.enum(["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"]),
+
+  // Address
+  addressLine1: z.string().min(2, "Address Line 1 is required").max(120),
+  addressLine2: z.string().max(120).optional().nullable(),
+
+  city: z.string().min(2, "City is required").max(60),
+  state: z.string().min(2, "State is required").max(60),
+  postalCode: z.string().min(3, "Postal Code is required").max(20),
+
+  country: z.string().min(2, "Country is required").max(50),
+
+  // Employment
+  employmentStatus: z.enum([
+    "EMPLOYED",
+    "SELF_EMPLOYED",
+    "STUDENT",
+    "UNEMPLOYED"
+  ]),
+
+  employerName: z.string().max(120).optional().nullable(),
+
+  annualIncome: z.number().positive("Annual income must be > 0"),
+
+  // Govt IDs
+  aadhaarNumber: z
+    .string()
+    .min(12, "Aadhaar number must be 12 digits")
+    .max(12, "Aadhaar number must be 12 digits"),
+  panNumber: z
+    .string()
+    .min(10, "PAN must be 10 characters")
+    .max(10, "PAN must be 10 characters"),
+
+  // Bank
+  bankName: z.string().min(2, "Bank name is required").max(80),
+  accountHolderName: z
+    .string()
+    .min(2, "Account holder name is required")
+    .max(80),
+  accountNumber: z
+    .string()
+    .min(6, "Account number is required")
+    .max(30),
+  ifscCode: z.string().min(6, "IFSC code is required").max(20),
+
+  // Nominee
+  nomineeName: z.string().min(2, "Nominee name is required").max(80),
+  nomineeRelation: z.string().min(2, "Nominee relation is required").max(40),
+  nomineeDob: z.string().min(4, "Nominee DOB is required").max(30)
+})
+
+/**
  * POST /api/applications
  * Create a new credit/onboarding application
  */
@@ -158,6 +218,128 @@ router.get("/:id", auth, async (req: any, res: Response) => {
     return res.json({
       success: true,
       application: appDoc
+    })
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ message: "Server error" })
+  }
+})
+
+/**
+ * PUT /api/applications/:id/info
+ * Save Info step and advance stage -> KYC
+ */
+router.put("/:id/info", auth, async (req: any, res: Response) => {
+  const id = req.params.id
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).json({ message: "Invalid application id" })
+  }
+
+  try {
+    const db = await connect()
+
+    const appDoc = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    if (!appDoc) {
+      return res.status(404).json({ message: "Application not found" })
+    }
+
+    // Security: ADMIN can update all, others only their own
+    if (
+      req.user.role !== "ADMIN" &&
+      String(appDoc.userId) !== String(req.user.id)
+    ) {
+      return res.status(403).json({ message: "Forbidden" })
+    }
+
+    // For Day4, safer to allow only INFO stage edits
+    if (appDoc.currentStage !== "INFO") {
+      return res.status(400).json({
+        message: `Cannot submit Info. Current stage is ${appDoc.currentStage}`
+      })
+    }
+
+    // Convert numeric + clean optional values
+    const raw = {
+      ...req.body,
+      annualIncome: Number(req.body?.annualIncome),
+
+      addressLine2:
+        req.body?.addressLine2 === "" ? null : req.body?.addressLine2,
+      employerName: req.body?.employerName === "" ? null : req.body?.employerName
+    }
+
+    const parsed = InfoSchema.safeParse(raw)
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.issues?.[0]?.message || "Invalid input",
+        errors: parsed.error.issues
+      })
+    }
+
+    const infoPayload = {
+      // Personal
+      dob: parsed.data.dob.trim(),
+      gender: parsed.data.gender,
+      maritalStatus: parsed.data.maritalStatus,
+
+      // Address
+      addressLine1: parsed.data.addressLine1.trim(),
+      addressLine2: parsed.data.addressLine2
+        ? parsed.data.addressLine2.trim()
+        : null,
+      city: parsed.data.city.trim(),
+      state: parsed.data.state.trim(),
+      postalCode: parsed.data.postalCode.trim(),
+      country: parsed.data.country.trim(),
+
+      // Employment
+      employmentStatus: parsed.data.employmentStatus,
+      employerName: parsed.data.employerName
+        ? parsed.data.employerName.trim()
+        : null,
+      annualIncome: parsed.data.annualIncome,
+
+      // IDs
+      aadhaarNumber: parsed.data.aadhaarNumber.trim(),
+      panNumber: parsed.data.panNumber.trim().toUpperCase(),
+
+      // Bank
+      bankName: parsed.data.bankName.trim(),
+      accountHolderName: parsed.data.accountHolderName.trim(),
+      accountNumber: parsed.data.accountNumber.trim(),
+      ifscCode: parsed.data.ifscCode.trim().toUpperCase(),
+
+      // Nominee
+      nomineeName: parsed.data.nomineeName.trim(),
+      nomineeRelation: parsed.data.nomineeRelation.trim(),
+      nomineeDob: parsed.data.nomineeDob.trim(),
+
+      submittedAt: new Date()
+    }
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          info: infoPayload,
+          currentStage: "KYC",
+          updatedAt: new Date()
+        }
+      }
+    )
+
+    const updated = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    return res.json({
+      success: true,
+      application: updated
     })
   } catch (err) {
     console.error(err)

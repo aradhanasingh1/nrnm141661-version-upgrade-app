@@ -30,7 +30,6 @@ const CreateApplicationSchema = z.object({
 
 /**
  * INFO STEP SCHEMA (Day 4)
- * This includes all fields you mentioned.
  */
 const InfoSchema = z.object({
   // Personal
@@ -76,10 +75,7 @@ const InfoSchema = z.object({
     .string()
     .min(2, "Account holder name is required")
     .max(80),
-  accountNumber: z
-    .string()
-    .min(6, "Account number is required")
-    .max(30),
+  accountNumber: z.string().min(6, "Account number is required").max(30),
   ifscCode: z.string().min(6, "IFSC code is required").max(20),
 
   // Nominee
@@ -89,12 +85,59 @@ const InfoSchema = z.object({
 })
 
 /**
+ * KYC STEP SCHEMA (Day 5)
+ */
+const KycSchema = z.object({
+  idType: z.enum(["AADHAAR", "PAN", "PASSPORT", "DRIVING_LICENSE"]),
+  idNumber: z.string().min(4, "ID Number is required").max(30),
+
+  addressLine1: z.string().min(2, "Address Line 1 is required").max(120),
+  addressLine2: z.string().max(120).optional().nullable(),
+
+  city: z.string().min(2, "City is required").max(60),
+  state: z.string().min(2, "State is required").max(60),
+  postalCode: z.string().min(3, "Postal Code is required").max(20),
+  country: z.string().min(2, "Country is required").max(50)
+})
+
+/**
+ * Helpers
+ */
+const ensureAppExistsAndAccess = async (db: any, req: any, id: string) => {
+  const appDoc = await db
+    .collection("applications")
+    .findOne({ _id: new ObjectId(id) })
+
+  if (!appDoc) return { error: "NOT_FOUND", appDoc: null }
+
+  // ADMIN can access all
+  // Others only their own
+  if (
+    req.user.role !== "ADMIN" &&
+    String(appDoc.userId) !== String(req.user.id)
+  ) {
+    return { error: "FORBIDDEN", appDoc: null }
+  }
+
+  return { error: null, appDoc }
+}
+
+const rejectIfRejected = (appDoc: any, res: Response) => {
+  if (appDoc.currentStatus === "REJECTED") {
+    res.status(400).json({
+      message: "Application is rejected. No further updates allowed."
+    })
+    return true
+  }
+  return false
+}
+
+/**
  * POST /api/applications
- * Create a new credit/onboarding application
+ * Create a new application
  */
 router.post("/", auth, async (req: any, res: Response) => {
   try {
-    // because frontend sends JSON, amountRequested might come as string
     const raw = {
       ...req.body,
       amountRequested: Number(req.body?.amountRequested)
@@ -130,7 +173,6 @@ router.post("/", auth, async (req: any, res: Response) => {
       currentStage: "INFO",
       currentStatus: "DRAFT",
 
-      // Later steps (Day 4-7)
       info: null,
       kyc: null,
       underwriting: null,
@@ -161,11 +203,7 @@ router.get("/", auth, async (req: any, res: Response) => {
     const db = await connect()
 
     const role = req.user.role
-
-    // USER/UNDERWRITER => only their applications
-    // ADMIN => can see all
-    const query =
-      role === "ADMIN" ? {} : { userId: new ObjectId(req.user.id) }
+    const query = role === "ADMIN" ? {} : { userId: new ObjectId(req.user.id) }
 
     const applications = await db
       .collection("applications")
@@ -185,7 +223,7 @@ router.get("/", auth, async (req: any, res: Response) => {
 
 /**
  * GET /api/applications/:id
- * Get one application by id
+ * Get one application
  */
 router.get("/:id", auth, async (req: any, res: Response) => {
   const id = req.params.id
@@ -196,22 +234,13 @@ router.get("/:id", auth, async (req: any, res: Response) => {
 
   try {
     const db = await connect()
+    const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
 
-    const appDoc = await db
-      .collection("applications")
-      .findOne({ _id: new ObjectId(id) })
-
-    if (!appDoc) {
+    if (error === "NOT_FOUND") {
       return res.status(404).json({ message: "Application not found" })
     }
 
-    // Security:
-    // ADMIN can view all
-    // Others only their own
-    if (
-      req.user.role !== "ADMIN" &&
-      String(appDoc.userId) !== String(req.user.id)
-    ) {
+    if (error === "FORBIDDEN") {
       return res.status(403).json({ message: "Forbidden" })
     }
 
@@ -238,38 +267,33 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
 
   try {
     const db = await connect()
+    const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
 
-    const appDoc = await db
-      .collection("applications")
-      .findOne({ _id: new ObjectId(id) })
-
-    if (!appDoc) {
+    if (error === "NOT_FOUND") {
       return res.status(404).json({ message: "Application not found" })
     }
 
-    // Security: ADMIN can update all, others only their own
-    if (
-      req.user.role !== "ADMIN" &&
-      String(appDoc.userId) !== String(req.user.id)
-    ) {
+    if (error === "FORBIDDEN") {
       return res.status(403).json({ message: "Forbidden" })
     }
 
-    // For Day4, safer to allow only INFO stage edits
+    if (rejectIfRejected(appDoc, res)) return
+
     if (appDoc.currentStage !== "INFO") {
       return res.status(400).json({
         message: `Cannot submit Info. Current stage is ${appDoc.currentStage}`
       })
     }
 
-    // Convert numeric + clean optional values
     const raw = {
       ...req.body,
       annualIncome: Number(req.body?.annualIncome),
 
       addressLine2:
         req.body?.addressLine2 === "" ? null : req.body?.addressLine2,
-      employerName: req.body?.employerName === "" ? null : req.body?.employerName
+
+      employerName:
+        req.body?.employerName === "" ? null : req.body?.employerName
     }
 
     const parsed = InfoSchema.safeParse(raw)
@@ -282,39 +306,35 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
     }
 
     const infoPayload = {
-      // Personal
       dob: parsed.data.dob.trim(),
       gender: parsed.data.gender,
       maritalStatus: parsed.data.maritalStatus,
 
-      // Address
       addressLine1: parsed.data.addressLine1.trim(),
       addressLine2: parsed.data.addressLine2
         ? parsed.data.addressLine2.trim()
         : null,
+
       city: parsed.data.city.trim(),
       state: parsed.data.state.trim(),
       postalCode: parsed.data.postalCode.trim(),
       country: parsed.data.country.trim(),
 
-      // Employment
       employmentStatus: parsed.data.employmentStatus,
       employerName: parsed.data.employerName
         ? parsed.data.employerName.trim()
         : null,
+
       annualIncome: parsed.data.annualIncome,
 
-      // IDs
       aadhaarNumber: parsed.data.aadhaarNumber.trim(),
       panNumber: parsed.data.panNumber.trim().toUpperCase(),
 
-      // Bank
       bankName: parsed.data.bankName.trim(),
       accountHolderName: parsed.data.accountHolderName.trim(),
       accountNumber: parsed.data.accountNumber.trim(),
       ifscCode: parsed.data.ifscCode.trim().toUpperCase(),
 
-      // Nominee
       nomineeName: parsed.data.nomineeName.trim(),
       nomineeRelation: parsed.data.nomineeRelation.trim(),
       nomineeDob: parsed.data.nomineeDob.trim(),
@@ -328,6 +348,7 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
         $set: {
           info: infoPayload,
           currentStage: "KYC",
+          currentStatus: "IN_PROGRESS",
           updatedAt: new Date()
         }
       }
@@ -341,6 +362,166 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
       success: true,
       application: updated
     })
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ message: "Server error" })
+  }
+})
+
+/**
+ * PUT /api/applications/:id/kyc/submit
+ * Submit KYC data (status -> SUBMITTED)
+ */
+router.put("/:id/kyc/submit", auth, async (req: any, res: Response) => {
+  const id = req.params.id
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).json({ message: "Invalid application id" })
+  }
+
+  try {
+    const db = await connect()
+    const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
+
+    if (error === "NOT_FOUND") {
+      return res.status(404).json({ message: "Application not found" })
+    }
+
+    if (error === "FORBIDDEN") {
+      return res.status(403).json({ message: "Forbidden" })
+    }
+
+    if (rejectIfRejected(appDoc, res)) return
+
+    if (appDoc.currentStage !== "KYC") {
+      return res.status(400).json({
+        message: `Cannot submit KYC. Current stage is ${appDoc.currentStage}`
+      })
+    }
+
+    const raw = {
+      ...req.body,
+      addressLine2:
+        req.body?.addressLine2 === "" ? null : req.body?.addressLine2
+    }
+
+    const parsed = KycSchema.safeParse(raw)
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.issues?.[0]?.message || "Invalid input",
+        errors: parsed.error.issues
+      })
+    }
+
+    const payload = {
+      idType: parsed.data.idType,
+      idNumber: parsed.data.idNumber.trim(),
+
+      addressLine1: parsed.data.addressLine1.trim(),
+      addressLine2: parsed.data.addressLine2
+        ? parsed.data.addressLine2.trim()
+        : null,
+
+      city: parsed.data.city.trim(),
+      state: parsed.data.state.trim(),
+      postalCode: parsed.data.postalCode.trim(),
+      country: parsed.data.country.trim(),
+
+      status: "SUBMITTED",
+      verificationResult: null,
+
+      submittedAt: new Date(),
+      completedAt: null
+    }
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          kyc: payload,
+          updatedAt: new Date()
+        }
+      }
+    )
+
+    const updated = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    return res.json({ success: true, application: updated })
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ message: "Server error" })
+  }
+})
+
+/**
+ * PUT /api/applications/:id/kyc/complete
+ * Simulate verification success/failure
+ */
+router.put("/:id/kyc/complete", auth, async (req: any, res: Response) => {
+  const id = req.params.id
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).json({ message: "Invalid application id" })
+  }
+
+  try {
+    const db = await connect()
+    const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
+
+    if (error === "NOT_FOUND") {
+      return res.status(404).json({ message: "Application not found" })
+    }
+
+    if (error === "FORBIDDEN") {
+      return res.status(403).json({ message: "Forbidden" })
+    }
+
+    if (rejectIfRejected(appDoc, res)) return
+
+    if (appDoc.currentStage !== "KYC") {
+      return res.status(400).json({
+        message: `Cannot complete KYC. Current stage is ${appDoc.currentStage}`
+      })
+    }
+
+    if (!appDoc.kyc || appDoc.kyc?.status !== "SUBMITTED") {
+      return res.status(400).json({
+        message: "Submit KYC first before completing"
+      })
+    }
+
+    const verified = Boolean(req.body?.verified)
+
+    const newKyc = {
+      ...appDoc.kyc,
+      status: "COMPLETED",
+      verificationResult: verified ? "VERIFIED" : "FAILED",
+      completedAt: new Date()
+    }
+
+    const nextStage = verified ? "UNDERWRITING" : "KYC"
+    const nextStatus = verified ? "IN_PROGRESS" : "REJECTED"
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          kyc: newKyc,
+          currentStage: nextStage,
+          currentStatus: nextStatus,
+          updatedAt: new Date()
+        }
+      }
+    )
+
+    const updated = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
     return res.status(500).json({ message: "Server error" })

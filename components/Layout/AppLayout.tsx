@@ -7,13 +7,55 @@ import Typography from "@material-ui/core/Typography"
 import Button from "@material-ui/core/Button"
 import Paper from "@material-ui/core/Paper"
 import Divider from "@material-ui/core/Divider"
+import CircularProgress from "@material-ui/core/CircularProgress"
+
+type RoleType = "USER" | "UNDERWRITER" | "ADMIN" | "APPROVER"
+
+interface ProfileDoc {
+  _id: string
+  email: string
+  role: RoleType
+}
 
 interface Props {
   title?: string
   children: React.ReactNode
 }
 
-class AppLayout extends React.Component<Props> {
+interface State {
+  profileLoading: boolean
+  profile: ProfileDoc | null
+}
+
+class AppLayout extends React.Component<Props, State> {
+  state: State = {
+    profileLoading: true,
+    profile: null
+  }
+
+  componentDidMount() {
+    this.loadProfile()
+  }
+
+  loadProfile = async () => {
+    try {
+      const res = await fetch("/api/profile")
+      const data = await res.json()
+
+      if (!res.ok) {
+        this.setState({ profileLoading: false, profile: null })
+        return
+      }
+
+      this.setState({
+        profileLoading: false,
+        profile: data.user
+      })
+    } catch (err) {
+      this.setState({ profileLoading: false, profile: null })
+    }
+  }
+
   logout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" })
@@ -24,11 +66,85 @@ class AppLayout extends React.Component<Props> {
 
   go = (path: string) => Router.push(path)
 
+  renderNavButtons = (role: RoleType | null) => {
+    // No profile yet → show nothing
+    if (!role) return null
+
+    // USER
+    if (role === "USER") {
+      return (
+        <>
+          <NavButton label="Dashboard" onClick={() => this.go("/dashboard")} />
+          <div style={{ width: 12 }} />
+          <NavButton
+            label="Applications"
+            onClick={() => this.go("/applications")}
+          />
+        </>
+      )
+    }
+
+    // UNDERWRITER
+    if (role === "UNDERWRITER") {
+      return (
+        <>
+          <NavButton label="Dashboard" onClick={() => this.go("/dashboard")} />
+          <div style={{ width: 12 }} />
+          <NavButton
+            label="Applications"
+            onClick={() => this.go("/applications")}
+          />
+          <div style={{ width: 12 }} />
+          <NavButton
+            label="Underwriter"
+            onClick={() => this.go("/underwriter")}
+          />
+        </>
+      )
+    }
+
+    // APPROVER (you have approver backend in routes)
+    if (role === "APPROVER") {
+      return (
+        <>
+          <NavButton label="Dashboard" onClick={() => this.go("/dashboard")} />
+          <div style={{ width: 12 }} />
+          <NavButton
+            label="Applications"
+            onClick={() => this.go("/applications")}
+          />
+          <div style={{ width: 12 }} />
+          <NavButton label="Approver" onClick={() => this.go("/approver")} />
+        </>
+      )
+    }
+
+    // ADMIN
+    if (role === "ADMIN") {
+      return (
+        <>
+          <NavButton label="Dashboard" onClick={() => this.go("/dashboard")} />
+          <div style={{ width: 12 }} />
+          <NavButton
+            label="Applications"
+            onClick={() => this.go("/applications")}
+          />
+          <div style={{ width: 12 }} />
+          <NavButton label="Admin Panel" onClick={() => this.go("/admin")} />
+        </>
+      )
+    }
+
+    return null
+  }
+
   render() {
+    const role = this.state.profile?.role || null
+
     return (
       <div style={{ minHeight: "100vh", background: "#f4f6fb" }}>
         {/* TOP BAR */}
-       <AppBar
+        <AppBar
           position="static"
           elevation={0}
           style={{
@@ -56,18 +172,20 @@ class AppLayout extends React.Component<Props> {
                 alignItems: "center"
               }}
             >
-              <NavButton label="Dashboard" onClick={() => this.go("/dashboard")} />
-              <div style={{ width: 12 }} />
-              <NavButton label="Applications" onClick={() => this.go("/applications")} />
+              {this.state.profileLoading ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <CircularProgress size={18} />
+                  <Typography style={{ color: "#334155", fontWeight: 700 }}>
+                    Loading...
+                  </Typography>
+                </div>
+              ) : (
+                this.renderNavButtons(role)
+              )}
             </div>
 
             {/* CENTER TITLE */}
-            <div
-              style={{
-                width: "100%",
-                textAlign: "center"
-              }}
-            >
+            <div style={{ width: "100%", textAlign: "center" }}>
               <Typography
                 style={{
                   fontWeight: 1000,
@@ -78,6 +196,20 @@ class AppLayout extends React.Component<Props> {
               >
                 MVSI Onboarding App
               </Typography>
+
+              {/* small role label */}
+              {!this.state.profileLoading && role && (
+                <Typography
+                  style={{
+                    marginTop: 2,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: "#475569"
+                  }}
+                >
+                  Logged in as: {role}
+                </Typography>
+              )}
             </div>
 
             {/* RIGHT SIDE (logout) */}
@@ -86,9 +218,19 @@ class AppLayout extends React.Component<Props> {
                 position: "absolute",
                 right: 22,
                 top: "50%",
-                transform: "translateY(-50%)"
+                transform: "translateY(-50%)",
+                display: "flex",
+                alignItems: "center",
+                gap: 12
               }}
             >
+              {/* Email display */}
+              {!this.state.profileLoading && this.state.profile?.email && (
+                <Typography style={{ fontWeight: 800, color: "#0f172a" }}>
+                  {this.state.profile.email}
+                </Typography>
+              )}
+
               <Button
                 onClick={this.logout}
                 style={{
@@ -99,8 +241,6 @@ class AppLayout extends React.Component<Props> {
                   color: "#fff",
                   background: "linear-gradient(90deg, #2563eb, #7c3aed)",
                   textTransform: "none",
-
-                  // 3D effect
                   border: "1px solid rgba(255,255,255,0.25)",
                   boxShadow:
                     "0 8px 0 rgba(15,23,42,0.22), 0 16px 28px rgba(37,99,235,0.22)",
@@ -127,7 +267,6 @@ class AppLayout extends React.Component<Props> {
             </div>
           </Toolbar>
         </AppBar>
-
 
         {/* BODY */}
         <div
@@ -184,13 +323,9 @@ function NavButton(props: { label: string; onClick: any }) {
         textTransform: "none",
         background: "linear-gradient(180deg, #ffffff, #f1f5f9)",
         color: "#0f172a",
-
-        // 3D effect
         boxShadow:
           "0 8px 0 rgba(15,23,42,0.18), 0 14px 26px rgba(15,23,42,0.12)",
         border: "1px solid rgba(15,23,42,0.12)",
-
-        // smooth
         transition: "all 0.15s ease"
       }}
       onMouseDown={(e: any) => {
@@ -213,4 +348,5 @@ function NavButton(props: { label: string; onClick: any }) {
     </Button>
   )
 }
+
 export default AppLayout

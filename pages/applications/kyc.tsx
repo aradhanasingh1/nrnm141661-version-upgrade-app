@@ -1,5 +1,3 @@
-// (your same code but with rejection blocking added)
-
 import React from "react"
 import Router, { withRouter } from "next/router"
 import withRole from "../../components/withRole"
@@ -40,6 +38,7 @@ interface State {
   loading: boolean
   saving: boolean
   completing: boolean
+  retrying: boolean
   error: string | null
   app: AppDoc | null
 
@@ -64,6 +63,7 @@ class KycStep extends React.Component<any, State> {
     loading: true,
     saving: false,
     completing: false,
+    retrying: false,
     error: null,
     app: null,
 
@@ -229,6 +229,35 @@ class KycStep extends React.Component<any, State> {
     }
   }
 
+  retryKycAdmin = async () => {
+    const id = this.props.router?.query?.id
+    if (!id) return
+
+    this.setState({ retrying: true, error: null })
+
+    try {
+      const res = await fetch(`/api/applications/${id}/kyc/retry`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" }
+      })
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        this.setState({
+          retrying: false,
+          error: data.message || "Retry failed"
+        })
+        return
+      }
+
+      this.setState({ retrying: false, app: data.application })
+      this.showSnack("Admin override done. KYC reset.")
+    } catch (err) {
+      this.setState({ retrying: false, error: "Network error" })
+    }
+  }
+
   getKycChip = () => {
     const kyc = this.state.app?.kyc
     if (!kyc) return null
@@ -279,6 +308,12 @@ class KycStep extends React.Component<any, State> {
     const kyc = app?.kyc
 
     const rejected = app?.currentStatus === "REJECTED"
+
+    // IMPORTANT:
+    // Normal users cannot update after rejected.
+    // Admin can reset using retry endpoint.
+    const isAdmin =
+      this.props?.user?.role === "ADMIN" || this.props?.auth?.user?.role === "ADMIN"
 
     return (
       <AppLayout title="KYC Step">
@@ -345,10 +380,7 @@ class KycStep extends React.Component<any, State> {
 
               <Grid container spacing={3}>
                 <Grid item xs={12}>
-                  {this.sectionTitle(
-                    "Identity Verification",
-                    "Select ID type and provide ID number"
-                  )}
+                  {this.sectionTitle("Identity Verification")}
                 </Grid>
 
                 <Grid item xs={12} md={4}>
@@ -356,17 +388,13 @@ class KycStep extends React.Component<any, State> {
                     <InputLabel>ID Type *</InputLabel>
                     <Select
                       value={this.state.idType}
-                      onChange={e =>
-                        this.setState({ idType: e.target.value as any })
-                      }
-                      disabled={rejected}
+                      onChange={e => this.setState({ idType: e.target.value as any })}
+                      disabled={rejected && !isAdmin}
                     >
                       <MenuItem value="AADHAAR">Aadhaar</MenuItem>
                       <MenuItem value="PAN">PAN</MenuItem>
                       <MenuItem value="PASSPORT">Passport</MenuItem>
-                      <MenuItem value="DRIVING_LICENSE">
-                        Driving License
-                      </MenuItem>
+                      <MenuItem value="DRIVING_LICENSE">Driving License</MenuItem>
                     </Select>
                   </FormControl>
                 </Grid>
@@ -377,12 +405,12 @@ class KycStep extends React.Component<any, State> {
                     label="ID Number *"
                     value={this.state.idNumber}
                     onChange={e => this.setState({ idNumber: e.target.value })}
-                    disabled={rejected}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
                 <Grid item xs={12}>
-                  {this.sectionTitle("KYC Address", "KYC verification address")}
+                  {this.sectionTitle("KYC Address")}
                 </Grid>
 
                 <Grid item xs={12} md={6}>
@@ -390,10 +418,8 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 1 *"
                     value={this.state.addressLine1}
-                    onChange={e =>
-                      this.setState({ addressLine1: e.target.value })
-                    }
-                    disabled={rejected}
+                    onChange={e => this.setState({ addressLine1: e.target.value })}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
@@ -402,10 +428,8 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 2"
                     value={this.state.addressLine2}
-                    onChange={e =>
-                      this.setState({ addressLine2: e.target.value })
-                    }
-                    disabled={rejected}
+                    onChange={e => this.setState({ addressLine2: e.target.value })}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
@@ -415,7 +439,7 @@ class KycStep extends React.Component<any, State> {
                     label="City *"
                     value={this.state.city}
                     onChange={e => this.setState({ city: e.target.value })}
-                    disabled={rejected}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
@@ -425,7 +449,7 @@ class KycStep extends React.Component<any, State> {
                     label="State *"
                     value={this.state.state}
                     onChange={e => this.setState({ state: e.target.value })}
-                    disabled={rejected}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
@@ -434,10 +458,8 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Postal Code *"
                     value={this.state.postalCode}
-                    onChange={e =>
-                      this.setState({ postalCode: e.target.value })
-                    }
-                    disabled={rejected}
+                    onChange={e => this.setState({ postalCode: e.target.value })}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
@@ -447,15 +469,12 @@ class KycStep extends React.Component<any, State> {
                     label="Country *"
                     value={this.state.country}
                     onChange={e => this.setState({ country: e.target.value })}
-                    disabled={rejected}
+                    disabled={rejected && !isAdmin}
                   />
                 </Grid>
 
                 <Grid item xs={12}>
-                  {this.sectionTitle(
-                    "Simulated Result",
-                    "Toggle verification outcome"
-                  )}
+                  {this.sectionTitle("Simulated Result")}
                 </Grid>
 
                 <Grid item xs={12}>
@@ -463,18 +482,12 @@ class KycStep extends React.Component<any, State> {
                     control={
                       <Switch
                         checked={this.state.simulateVerified}
-                        onChange={e =>
-                          this.setState({ simulateVerified: e.target.checked })
-                        }
+                        onChange={e => this.setState({ simulateVerified: e.target.checked })}
                         color="primary"
-                        disabled={rejected}
+                        disabled={rejected && !isAdmin}
                       />
                     }
-                    label={
-                      this.state.simulateVerified
-                        ? "Verified (Success)"
-                        : "Failed (Reject)"
-                    }
+                    label={this.state.simulateVerified ? "Verified (Success)" : "Failed (Reject)"}
                   />
                 </Grid>
 
@@ -484,10 +497,8 @@ class KycStep extends React.Component<any, State> {
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                     <Button
                       variant="outlined"
-                      disabled={this.state.saving || this.state.completing}
-                      onClick={() =>
-                        Router.push(`/applications/detail?id=${id}`)
-                      }
+                      disabled={this.state.saving || this.state.completing || this.state.retrying}
+                      onClick={() => Router.push(`/applications/detail?id=${id}`)}
                     >
                       Cancel
                     </Button>
@@ -496,7 +507,10 @@ class KycStep extends React.Component<any, State> {
                       color="primary"
                       variant="contained"
                       disabled={
-                        rejected || this.state.saving || this.state.completing
+                        (rejected && !isAdmin) ||
+                        this.state.saving ||
+                        this.state.completing ||
+                        this.state.retrying
                       }
                       onClick={this.submitKyc}
                       style={{ fontWeight: 900 }}
@@ -507,9 +521,10 @@ class KycStep extends React.Component<any, State> {
                     <Button
                       variant="contained"
                       disabled={
-                        rejected ||
+                        (rejected && !isAdmin) ||
                         this.state.saving ||
                         this.state.completing ||
+                        this.state.retrying ||
                         !kyc ||
                         kyc?.status !== "SUBMITTED"
                       }
@@ -520,10 +535,23 @@ class KycStep extends React.Component<any, State> {
                         color: "white"
                       }}
                     >
-                      {this.state.completing
-                        ? "Completing..."
-                        : "Complete (Simulate)"}
+                      {this.state.completing ? "Completing..." : "Complete (Simulate)"}
                     </Button>
+
+                    {isAdmin && rejected && (
+                      <Button
+                        variant="contained"
+                        disabled={this.state.retrying || this.state.saving || this.state.completing}
+                        onClick={this.retryKycAdmin}
+                        style={{
+                          fontWeight: 900,
+                          background: "#ff9800",
+                          color: "#111"
+                        }}
+                      >
+                        {this.state.retrying ? "Retrying..." : "Retry KYC (Admin Override)"}
+                      </Button>
+                    )}
                   </div>
 
                   {!kyc && (

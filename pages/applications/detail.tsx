@@ -21,6 +21,22 @@ type ApplicationType = "INDIVIDUAL" | "BUSINESS"
 type ProductType = "ACCOUNT" | "LOAN" | "CARD" | "INSURANCE"
 type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
 
+interface HistoryEvent {
+  type: string
+  message?: string | null
+
+  actorRole: string
+  actorId: string
+
+  fromStage?: string | null
+  toStage?: string | null
+
+  fromStatus?: string | null
+  toStatus?: string | null
+
+  createdAt: string
+}
+
 interface ApplicationDoc {
   _id: string
 
@@ -39,12 +55,53 @@ interface ApplicationDoc {
   currentStatus: string
 
   createdAt: string
+
+  info?: any
+  kyc?: any
+
+  history?: HistoryEvent[]
 }
 
 interface State {
   loading: boolean
   error: string | null
   application: ApplicationDoc | null
+}
+
+/**
+ * Helpers
+ */
+const safe = (v: any) => {
+  if (v === undefined || v === null || v === "") return "-"
+  return String(v)
+}
+
+const formatMoney = (v: any) => {
+  const n = Number(v || 0)
+  return "₹ " + n.toLocaleString("en-IN")
+}
+
+const formatDateTime = (v: any) => {
+  if (!v) return "-"
+  try {
+    return new Date(v).toLocaleString()
+  } catch (e) {
+    return "-"
+  }
+}
+
+const maskAadhaar = (value?: string | null) => {
+  if (!value) return "-"
+  const v = String(value).replace(/\s/g, "")
+  if (v.length < 8) return "****"
+  return "XXXX-XXXX-" + v.slice(-4)
+}
+
+const maskPan = (value?: string | null) => {
+  if (!value) return "-"
+  const v = String(value).trim().toUpperCase()
+  if (v.length < 4) return "****"
+  return v.slice(0, 2) + "XXXX" + v.slice(-2)
 }
 
 class ApplicationDetail extends React.Component<any, State> {
@@ -65,7 +122,17 @@ class ApplicationDetail extends React.Component<any, State> {
     this.setState({ loading: true, error: null })
 
     try {
-      const res = await fetch(`/api/applications/${id}`)
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+
+      const res = await fetch(`/api/applications/${id}`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : ""
+        }
+      })
+
       const data = await res.json()
 
       if (!res.ok) {
@@ -98,6 +165,7 @@ class ApplicationDetail extends React.Component<any, State> {
 
   getStatusChipColor = (status: string) => {
     if (status === "DRAFT") return "default"
+    if (status === "IN_PROGRESS") return "primary"
     if (status === "SUBMITTED") return "primary"
     if (status === "APPROVED") return "primary"
     if (status === "REJECTED") return "secondary"
@@ -127,9 +195,318 @@ class ApplicationDetail extends React.Component<any, State> {
       Router.push(`/applications/decision?id=${id}`)
   }
 
+  renderHistoryRow = (h: HistoryEvent, idx: number) => {
+    const when = h.createdAt ? new Date(h.createdAt).toLocaleString() : "N/A"
+
+    return (
+      <div key={idx} style={{ padding: "12px 0" }}>
+        <Typography style={{ fontWeight: 700 }}>
+          {h.message || h.type}
+        </Typography>
+
+        <Typography style={{ color: "#666", marginTop: 4 }}>
+          {when} • {h.actorRole}
+        </Typography>
+
+        {(h.fromStage || h.toStage || h.fromStatus || h.toStatus) && (
+          <Typography style={{ color: "#555", marginTop: 6 }}>
+            {h.fromStage && h.toStage && (
+              <>
+                Stage: <b>{h.fromStage}</b> → <b>{h.toStage}</b>{" "}
+              </>
+            )}
+            {h.fromStatus && h.toStatus && (
+              <>
+                • Status: <b>{h.fromStatus}</b> → <b>{h.toStatus}</b>
+              </>
+            )}
+          </Typography>
+        )}
+
+        <Divider style={{ marginTop: 12 }} />
+      </div>
+    )
+  }
+
+  renderInfoCard = (app: ApplicationDoc) => {
+    const info = app.info
+    if (!info) {
+      return (
+        <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+          <Typography variant="title" style={{ fontWeight: 700 }}>
+            INFO Details
+          </Typography>
+          <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+          <Typography style={{ color: "#666" }}>
+            No INFO submitted yet.
+          </Typography>
+        </Paper>
+      )
+    }
+
+    return (
+      <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+        <Typography variant="title" style={{ fontWeight: 700 }}>
+          INFO Details
+        </Typography>
+
+        <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+
+        <Grid container>
+          {/* Personal */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Personal
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>DOB:</b> {safe(info.dob)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Gender:</b> {safe(info.gender)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Marital Status:</b> {safe(info.maritalStatus)}
+            </Typography>
+
+            <Typography style={{ marginTop: 12, color: "#666" }}>
+              Submitted: {formatDateTime(info.submittedAt)}
+            </Typography>
+          </Grid>
+
+          {/* Employment */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Employment & Income
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Status:</b> {safe(info.employmentStatus)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Employer:</b> {safe(info.employerName)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Annual Income:</b> {formatMoney(info.annualIncome)}
+            </Typography>
+          </Grid>
+
+          {/* Address */}
+          <Grid item xs={12} style={{ padding: 12 }}>
+            <Divider style={{ marginTop: 8, marginBottom: 14 }} />
+
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Address
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              {safe(info.addressLine1)}
+              {info.addressLine2 ? `, ${info.addressLine2}` : ""}
+              <br />
+              {safe(info.city)}, {safe(info.state)} - {safe(info.postalCode)}
+              <br />
+              {safe(info.country)}
+            </Typography>
+          </Grid>
+
+          {/* Bank */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Divider style={{ marginTop: 8, marginBottom: 14 }} />
+
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Bank Details
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Bank Name:</b> {safe(info.bankName)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Account Holder:</b> {safe(info.accountHolderName)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Account Number:</b> {safe(info.accountNumber)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>IFSC:</b> {safe(info.ifscCode)}
+            </Typography>
+          </Grid>
+
+          {/* Nominee */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Divider style={{ marginTop: 8, marginBottom: 14 }} />
+
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Nominee
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Name:</b> {safe(info.nomineeName)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Relation:</b> {safe(info.nomineeRelation)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>DOB:</b> {safe(info.nomineeDob)}
+            </Typography>
+          </Grid>
+
+          {/* KYC IDs (Masked) */}
+          <Grid item xs={12} style={{ padding: 12 }}>
+            <Divider style={{ marginTop: 8, marginBottom: 14 }} />
+
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              ID Details (Masked)
+            </Typography>
+
+            <Grid container>
+              <Grid item xs={12} md={6} style={{ paddingRight: 10 }}>
+                <Typography style={{ marginTop: 6 }}>
+                  <b>Aadhaar:</b>{" "}
+                  <span style={{ letterSpacing: 1, fontWeight: 700 }}>
+                    {maskAadhaar(info.aadhaarNumber)}
+                  </span>
+                </Typography>
+              </Grid>
+
+              <Grid item xs={12} md={6}>
+                <Typography style={{ marginTop: 6 }}>
+                  <b>PAN:</b>{" "}
+                  <span style={{ letterSpacing: 1, fontWeight: 700 }}>
+                    {maskPan(info.panNumber)}
+                  </span>
+                </Typography>
+              </Grid>
+            </Grid>
+          </Grid>
+        </Grid>
+      </Paper>
+    )
+  }
+
+  renderKycCard = (app: ApplicationDoc) => {
+    const kyc = app.kyc
+    if (!kyc) {
+      return (
+        <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+          <Typography variant="title" style={{ fontWeight: 700 }}>
+            KYC Details
+          </Typography>
+          <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+          <Typography style={{ color: "#666" }}>No KYC submitted yet.</Typography>
+        </Paper>
+      )
+    }
+
+    return (
+      <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+        <Typography variant="title" style={{ fontWeight: 700 }}>
+          KYC Details
+        </Typography>
+
+        <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+
+        <Grid container>
+          {/* ID */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Document
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>ID Type:</b> {safe(kyc.idType)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>ID Number:</b> {safe(kyc.idNumber)}
+            </Typography>
+          </Grid>
+
+          {/* Status */}
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              Verification
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Status:</b> {safe(kyc.status)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Result:</b> {safe(kyc.verificationResult)}
+            </Typography>
+
+            <Typography style={{ marginTop: 12, color: "#666" }}>
+              Submitted: {formatDateTime(kyc.submittedAt)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6, color: "#666" }}>
+              Completed: {formatDateTime(kyc.completedAt)}
+            </Typography>
+          </Grid>
+
+          {/* Address */}
+          <Grid item xs={12} style={{ padding: 12 }}>
+            <Divider style={{ marginTop: 8, marginBottom: 14 }} />
+
+            <Typography
+              variant="subheading"
+              style={{ fontWeight: 700, marginBottom: 10 }}
+            >
+              KYC Address
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              {safe(kyc.addressLine1)}
+              {kyc.addressLine2 ? `, ${kyc.addressLine2}` : ""}
+              <br />
+              {safe(kyc.city)}, {safe(kyc.state)} - {safe(kyc.postalCode)}
+              <br />
+              {safe(kyc.country)}
+            </Typography>
+          </Grid>
+        </Grid>
+      </Paper>
+    )
+  }
+
   render() {
     const app = this.state.application
     const steps = ["Info", "KYC", "Underwriting", "Decision"]
+
+    const history = (app?.history || []).slice().reverse()
 
     return (
       <AppLayout title="Application Detail">
@@ -236,7 +613,7 @@ class ApplicationDetail extends React.Component<any, State> {
                     </Typography>
 
                     <Typography style={{ marginTop: 6 }}>
-                      <b>Amount Requested:</b> {app.amountRequested}
+                      <b>Amount Requested:</b> {formatMoney(app.amountRequested)}
                     </Typography>
 
                     <Typography style={{ marginTop: 12, color: "#666" }}>
@@ -293,6 +670,33 @@ class ApplicationDetail extends React.Component<any, State> {
                   Continue →
                 </Button>
               </div>
+            </Paper>
+
+            {/* INFO + KYC DETAILS (NEW) */}
+            {this.renderInfoCard(app)}
+            {this.renderKycCard(app)}
+
+            {/* AUDIT TRAIL */}
+            <Paper
+              style={{
+                marginTop: 18,
+                padding: 18,
+                borderRadius: 12
+              }}
+            >
+              <Typography variant="title" style={{ fontWeight: 700 }}>
+                Audit Trail (History)
+              </Typography>
+
+              <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+
+              {history.length === 0 && (
+                <Typography style={{ color: "#666" }}>
+                  No history events yet.
+                </Typography>
+              )}
+
+              {history.map(this.renderHistoryRow)}
             </Paper>
           </div>
         )}

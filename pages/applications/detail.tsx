@@ -21,6 +21,8 @@ type ApplicationType = "INDIVIDUAL" | "BUSINESS"
 type ProductType = "ACCOUNT" | "LOAN" | "CARD" | "INSURANCE"
 type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
 
+type RoleType = "USER" | "UNDERWRITER" | "ADMIN" | "APPROVER" | null
+
 interface HistoryEvent {
   type: string
   message?: string | null
@@ -68,6 +70,10 @@ interface State {
   loading: boolean
   error: string | null
   application: ApplicationDoc | null
+
+  // ✅ NEW
+  roleLoading: boolean
+  role: RoleType
 }
 
 /**
@@ -110,11 +116,46 @@ class ApplicationDetail extends React.Component<any, State> {
   state: State = {
     loading: true,
     error: null,
-    application: null
+    application: null,
+
+    // ✅ NEW
+    roleLoading: true,
+    role: null
   }
 
   componentDidMount() {
+    this.loadProfile()
     this.load()
+  }
+
+  // ✅ NEW: Load current logged-in role
+  loadProfile = async () => {
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+
+      const res = await fetch("/api/profile", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : ""
+        }
+      })
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        this.setState({ roleLoading: false, role: null })
+        return
+      }
+
+      this.setState({
+        roleLoading: false,
+        role: (data.user?.role as RoleType) || null
+      })
+    } catch (err) {
+      this.setState({ roleLoading: false, role: null })
+    }
   }
 
   load = async () => {
@@ -157,12 +198,87 @@ class ApplicationDetail extends React.Component<any, State> {
     }
   }
 
+  // ✅ NEW: role-based continue check
+  canContinue = () => {
+    const app = this.state.application
+    const role = this.state.role
+
+    if (!app) return false
+    if (!role) return false
+
+    // USER can do INFO + KYC only
+    if (role === "USER") {
+      return app.currentStage === "INFO" || app.currentStage === "KYC"
+    }
+
+    // UNDERWRITER can do UNDERWRITING only
+    if (role === "UNDERWRITER") {
+      return app.currentStage === "UNDERWRITING"
+    }
+
+    // ADMIN can do DECISION only
+    if (role === "ADMIN") {
+      return app.currentStage === "DECISION"
+    }
+
+    return false
+  }
+
+  // ✅ NEW: message for disabled continue
+  getContinueMessage = () => {
+    const app = this.state.application
+    const role = this.state.role
+
+    if (!app) return ""
+    if (!role) return "Unable to verify role. Please re-login."
+
+    if (role === "USER") {
+      if (app.currentStage === "UNDERWRITING")
+        return "Underwriting is in progress. Please wait for the Underwriter."
+      if (app.currentStage === "DECISION")
+        if(app.currentStatus==="APPROVED")
+          return "Congratulations! Your application is approved. Please wait for further instructions from the Admin."
+        else if(app.currentStatus==="REJECTED")
+          return "We regret to inform you that your application has been rejected. For more details, please contact support."
+        else
+        return "Final decision is pending. Please wait for the Admin."
+    }
+    
+    if (role === "UNDERWRITER") {
+      if (app.currentStage === "INFO" || app.currentStage === "KYC")
+        return "Applicant must complete previous steps before underwriting."
+      if (app.currentStage === "DECISION")
+        return "Underwriting is completed. Waiting for Admin decision."
+    }
+
+    if (role === "ADMIN") {
+      if (app.currentStage === "INFO" || app.currentStage === "KYC")
+        return "Applicant must complete previous steps."
+      if (app.currentStage === "UNDERWRITING")
+        return "Waiting for Underwriter to complete underwriting."
+    }
+
+    return "You cannot proceed for this stage."
+  }
+
   getStageChipColor = (stage: StageType) => {
     if (stage === "INFO") return "default"
     if (stage === "KYC") return "primary"
     if (stage === "UNDERWRITING") return "secondary"
     if (stage === "DECISION") return "default"
     return "default"
+  }
+
+  getStatusColor = () => {
+    const app = this.state.application
+    if (!app) return "#6b7280"
+    return app.currentStatus === "APPROVED"
+      ? "#22c55e"
+      : app.currentStatus === "IN_PROGRESS"
+      ? "#3b82f6"
+      : app.currentStatus === "REJECTED"
+      ? "#ef4444"
+      : "#6b7280"
   }
 
   getStatusChipColor = (status: string) => {
@@ -185,6 +301,9 @@ class ApplicationDetail extends React.Component<any, State> {
   goToCurrentStep = () => {
     const app = this.state.application
     if (!app) return
+
+    // 🔥 safety guard
+    if (!this.canContinue()) return
 
     const id = app._id
 
@@ -504,7 +623,6 @@ class ApplicationDetail extends React.Component<any, State> {
     )
   }
 
-  // ✅ NEW: Underwriting details
   renderUnderwritingCard = (app: ApplicationDoc) => {
     const uw = app.underwriting
     if (!uw) {
@@ -570,7 +688,6 @@ class ApplicationDetail extends React.Component<any, State> {
     )
   }
 
-  // ✅ NEW: Decision details
   renderDecisionCard = (app: ApplicationDoc) => {
     const decision = app.decision
     if (!decision) {
@@ -630,6 +747,10 @@ class ApplicationDetail extends React.Component<any, State> {
     const steps = ["Info", "KYC", "Underwriting", "Decision"]
 
     const history = (app?.history || []).slice().reverse()
+
+    const continueAllowed = this.canContinue()
+    const continueMessage = this.getContinueMessage()
+
 
     return (
       <AppLayout title="Application Detail">
@@ -781,18 +902,37 @@ class ApplicationDetail extends React.Component<any, State> {
                 }}
               >
                 <Typography style={{ color: "#555" }}>
-                  Current stage is <b>{app.currentStage}</b>. Click Continue to
-                  proceed.
+                  Current stage is <b>{app.currentStage}</b>.
                 </Typography>
 
                 <Button
                   variant="raised"
                   color="primary"
                   onClick={this.goToCurrentStep}
+                  disabled={!continueAllowed || this.state.roleLoading}
                 >
                   Continue →
                 </Button>
               </div>
+
+              {/* ✅ message */}
+              {!this.state.roleLoading && !continueAllowed && (
+                <Typography
+                  style={{
+                  marginTop: 12,
+                  color: this.getStatusColor(),
+                  fontWeight: 700
+                }}
+                >
+                  {continueMessage}
+                </Typography>
+              )}
+
+              {this.state.roleLoading && (
+                <Typography style={{ marginTop: 12, color: "#666" }}>
+                  Checking permissions...
+                </Typography>
+              )}
             </Paper>
 
             {/* DETAILS */}

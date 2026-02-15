@@ -58,6 +58,8 @@ interface ApplicationDoc {
 
   info?: any
   kyc?: any
+  underwriting?: any
+  decision?: any
 
   history?: HistoryEvent[]
 }
@@ -201,7 +203,7 @@ class ApplicationDetail extends React.Component<any, State> {
     return (
       <div key={idx} style={{ padding: "12px 0" }}>
         <Typography style={{ fontWeight: 700 }}>
-          {h.message || h.type}
+          {h.type || h.message}
         </Typography>
 
         <Typography style={{ color: "#666", marginTop: 4 }}>
@@ -502,6 +504,127 @@ class ApplicationDetail extends React.Component<any, State> {
     )
   }
 
+  // ✅ NEW: Underwriting details
+  renderUnderwritingCard = (app: ApplicationDoc) => {
+    const uw = app.underwriting
+    if (!uw) {
+      return (
+        <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+          <Typography variant="title" style={{ fontWeight: 700 }}>
+            Underwriting Details
+          </Typography>
+          <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+          <Typography style={{ color: "#666" }}>
+            No underwriting started yet.
+          </Typography>
+        </Paper>
+      )
+    }
+
+    return (
+      <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+        <Typography variant="title" style={{ fontWeight: 700 }}>
+          Underwriting Details
+        </Typography>
+
+        <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+
+        <Grid container>
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography style={{ fontWeight: 800, marginBottom: 10 }}>
+              Inputs
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Income:</b> {formatMoney(uw.income)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Expenses:</b> {formatMoney(uw.expenses)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Credit Score:</b> {safe(uw.creditScore)}
+            </Typography>
+          </Grid>
+
+          <Grid item xs={12} md={6} style={{ padding: 12 }}>
+            <Typography style={{ fontWeight: 800, marginBottom: 10 }}>
+              Underwriting Status
+            </Typography>
+
+            <Typography style={{ marginTop: 6 }}>
+              <b>Status:</b> {safe(uw.status)}
+            </Typography>
+
+            <Typography style={{ marginTop: 12, color: "#666" }}>
+              Started: {formatDateTime(uw.startedAt)}
+            </Typography>
+
+            <Typography style={{ marginTop: 6, color: "#666" }}>
+              Completed: {formatDateTime(uw.completedAt)}
+            </Typography>
+          </Grid>
+        </Grid>
+      </Paper>
+    )
+  }
+
+  // ✅ NEW: Decision details
+  renderDecisionCard = (app: ApplicationDoc) => {
+    const decision = app.decision
+    if (!decision) {
+      return (
+        <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+          <Typography variant="title" style={{ fontWeight: 700 }}>
+            Final Decision
+          </Typography>
+          <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+          <Typography style={{ color: "#666" }}>
+            No final decision yet.
+          </Typography>
+        </Paper>
+      )
+    }
+
+    const isApproved = decision.status === "APPROVED"
+    const isRejected = decision.status === "REJECTED"
+
+    return (
+      <Paper style={{ marginTop: 18, padding: 18, borderRadius: 12 }}>
+        <Typography variant="title" style={{ fontWeight: 700 }}>
+          Final Decision
+        </Typography>
+
+        <Divider style={{ marginTop: 12, marginBottom: 12 }} />
+
+        <Chip
+          label={safe(decision.status)}
+          style={{
+            fontWeight: 900,
+            background: isApproved
+              ? "rgba(34,197,94,0.18)"
+              : isRejected
+              ? "rgba(239,68,68,0.18)"
+              : "rgba(100,116,139,0.12)"
+          }}
+        />
+
+        <Typography style={{ marginTop: 14 }}>
+          <b>Reason:</b> {safe(decision.reason)}
+        </Typography>
+
+        <Typography style={{ marginTop: 10, color: "#666" }}>
+          Decided At: {formatDateTime(decision.decidedAt)}
+        </Typography>
+
+        <Typography style={{ marginTop: 6, color: "#666" }}>
+          Actor Role: {safe(decision.decidedByRole)}
+        </Typography>
+      </Paper>
+    )
+  }
+
   render() {
     const app = this.state.application
     const steps = ["Info", "KYC", "Underwriting", "Decision"]
@@ -672,9 +795,13 @@ class ApplicationDetail extends React.Component<any, State> {
               </div>
             </Paper>
 
-            {/* INFO + KYC DETAILS (NEW) */}
+            {/* DETAILS */}
             {this.renderInfoCard(app)}
             {this.renderKycCard(app)}
+
+            {/* ✅ NEW: Underwriting + Decision */}
+            {this.renderUnderwritingCard(app)}
+            {this.renderDecisionCard(app)}
 
             {/* AUDIT TRAIL */}
             <Paper

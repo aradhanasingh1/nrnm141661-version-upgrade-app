@@ -62,7 +62,7 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     const token = sign({
-      id: user._id,
+      id: String(user._id),
       email: user.email,
       role: user.role
     })

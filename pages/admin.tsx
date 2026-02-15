@@ -61,7 +61,16 @@ class AdminPage extends React.Component<any, State> {
     this.setState({ loading: true, error: null })
 
     try {
-      const res = await fetch("/api/applications")
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+
+      const res = await fetch("/api/applications", {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : ""
+        }
+      })
+
       const data = await res.json()
 
       if (!res.ok) {
@@ -113,9 +122,15 @@ class AdminPage extends React.Component<any, State> {
     this.setState({ actionLoadingId: id })
 
     try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+
       const res = await fetch(`/api/applications/${id}/kyc/complete`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : ""
+        },
         body: JSON.stringify({ verified })
       })
 
@@ -139,8 +154,14 @@ class AdminPage extends React.Component<any, State> {
     this.setState({ actionLoadingId: id })
 
     try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+
       const res = await fetch(`/api/applications/${id}/kyc/retry`, {
-        method: "PUT"
+        method: "PUT",
+        headers: {
+          Authorization: token ? `Bearer ${token}` : ""
+        }
       })
 
       const data = await res.json()
@@ -164,30 +185,26 @@ class AdminPage extends React.Component<any, State> {
   // =============================
 
   canShowApproveReject = (app: ApplicationDoc) => {
-    // Must be in KYC stage
     if (app.currentStage !== "KYC") return false
-
-    // Must have submitted KYC
     if (!app.kyc || app.kyc.status !== "SUBMITTED") return false
-
-    // If already completed, no need approve/reject
     if (app.kyc.verificationResult) return false
-
-    // If application already rejected, do not show approve/reject
     if (app.currentStatus === "REJECTED") return false
-
     return true
   }
 
   canShowRetry = (app: ApplicationDoc) => {
-    // Retry only makes sense when KYC failed and app is rejected
     if (app.currentStatus !== "REJECTED") return false
-
-    // Must have KYC completed with FAILED
     if (!app.kyc) return false
     if (app.kyc.status !== "COMPLETED") return false
     if (app.kyc.verificationResult !== "FAILED") return false
+    return true
+  }
 
+  // ✅ NEW: Decision shortcut rule
+  canShowDecisionButton = (app: ApplicationDoc) => {
+    if (app.currentStage !== "DECISION") return false
+    if (app.currentStatus === "APPROVED") return false
+    if (app.currentStatus === "REJECTED") return false
     return true
   }
 
@@ -219,7 +236,7 @@ class AdminPage extends React.Component<any, State> {
 
           <Button
             variant="outlined"
-            onClick={() => Router.push("/admin")}
+            onClick={this.load}
             style={{ fontWeight: 900, textTransform: "none" }}
           >
             Refresh
@@ -274,6 +291,7 @@ class AdminPage extends React.Component<any, State> {
             {filtered.map(app => {
               const showApproveReject = this.canShowApproveReject(app)
               const showRetry = this.canShowRetry(app)
+              const showDecisionBtn = this.canShowDecisionButton(app)
 
               const kycState =
                 app.kyc?.status === "SUBMITTED"
@@ -364,12 +382,32 @@ class AdminPage extends React.Component<any, State> {
                       </Button>
                     </Grid>
 
+                    {/* ✅ NEW: Decision shortcut */}
+                    {showDecisionBtn && (
+                      <Grid item xs={12} md={4}>
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          color="primary"
+                          style={{
+                            fontWeight: 900,
+                            textTransform: "none"
+                          }}
+                          onClick={() =>
+                            Router.push(`/applications/decision?id=${app._id}`)
+                          }
+                        >
+                          Open Decision (Day 7)
+                        </Button>
+                      </Grid>
+                    )}
+
                     {showApproveReject && (
                       <>
                         <Grid item xs={12} md={4}>
                           <Button
                             fullWidth
-                            variant="raised"
+                            variant="contained"
                             color="primary"
                             disabled={actionLoadingId === app._id}
                             style={{ fontWeight: 900, textTransform: "none" }}
@@ -384,7 +422,7 @@ class AdminPage extends React.Component<any, State> {
                         <Grid item xs={12} md={4}>
                           <Button
                             fullWidth
-                            variant="raised"
+                            variant="contained"
                             color="secondary"
                             disabled={actionLoadingId === app._id}
                             style={{ fontWeight: 900, textTransform: "none" }}
@@ -419,7 +457,6 @@ class AdminPage extends React.Component<any, State> {
                     )}
                   </Grid>
 
-                  {/* NOTE */}
                   <Typography style={{ marginTop: 12, color: "#64748b" }}>
                     Created: {new Date(app.createdAt).toLocaleString()}
                   </Typography>

@@ -19,8 +19,13 @@ import {
   TextField,
   RadioGroup,
   FormControlLabel,
-  Radio
+  Radio,
+  ExpansionPanel,
+  ExpansionPanelDetails,
+  ExpansionPanelSummary
 } from '@material-ui/core'
+
+import ExpandMoreIcon from '@material-ui/icons/ExpandMore'
 
 import EmpolymentTypes from '../../server/types/EmploymentTypes'
 
@@ -45,6 +50,8 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
 
   const [application, setApplication] = useState<any>(null)
 
+  console.log('Current application state', application)
+
   const [infoForm, setInfoForm] = useState<any>({
     dob: '',
     panNumber: '',
@@ -59,6 +66,13 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
   })
 
   const [kycResult, setKycResult] = useState('VERIFIED')
+  const [underwritingForm, setUnderwritingForm] = useState<any>({
+    income: '',
+    expenses: '',
+    creditScore: ''
+  })
+
+  const [loading, setLoading] = useState(false)
 
 
   const [message, setMessage] = useState('')
@@ -129,6 +143,37 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
     }
   }
 
+
+  const handleStartUnderwriting = async () => {
+
+    try {
+      setLoading(true)
+
+      const res = await axios.put(
+        `/api/application/${application.applicationNumber}/underwriting/start`,
+        {
+          income: Number(underwritingForm.income),
+          expenses: Number(underwritingForm.expenses),
+          creditScore: Number(underwritingForm.creditScore)
+        }
+      )
+
+      setApplication(res.data)
+      alert(res.data.message)
+
+    } catch (err: any) {
+
+      if (err.response && err.response.status === 400) {
+        alert(err.response.data.message)
+        return
+      }
+
+      alert('Failed to start underwriting')
+
+    } finally {
+      setLoading(false)
+    }
+  }
 
   if (!application) {
     return <Typography>Loading application details...</Typography>
@@ -509,6 +554,191 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
 
         </Paper>
       )}
+
+      {/* // underwriting form Inputs */}
+      {application.currentStage === 'UNDERWRITING' &&
+        application.underwriting?.status !== 'APPROVED' && (
+
+          <Paper style={{ marginTop: 24, padding: 24 }}>
+
+            <Typography variant="headline" gutterBottom>
+              Underwriting
+            </Typography>
+
+            <ExpansionPanel>
+
+              <ExpansionPanelSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography>Underwriting Inputs</Typography>
+              </ExpansionPanelSummary>
+
+              <ExpansionPanelDetails>
+
+                <Grid container spacing={16}>
+
+                  <Grid item xs={12} sm={4}>
+                    <TextField
+                      label="Monthly Income"
+                      type="number"
+                      fullWidth
+                      value={underwritingForm.income}
+                      onChange={function (e) {
+                        setUnderwritingForm(
+                          Object.assign({}, underwritingForm, {
+                            income: e.target.value
+                          })
+                        )
+                      }}
+                    />
+                  </Grid>
+
+                  <Grid item xs={12} sm={4}>
+                    <TextField
+                      label="Monthly Expenses"
+                      type="number"
+                      fullWidth
+                      value={underwritingForm.expenses}
+                      onChange={function (e) {
+                        setUnderwritingForm(
+                          Object.assign({}, underwritingForm, {
+                            expenses: e.target.value
+                          })
+                        )
+                      }}
+
+                    />
+                  </Grid>
+
+                  <Grid item xs={12} sm={4}>
+                    <TextField
+                      label="Credit Score"
+                      type="number"
+                      fullWidth
+                      value={underwritingForm.creditScore}
+                      onChange={function (e) {
+                        setUnderwritingForm(
+                          Object.assign({}, underwritingForm, {
+                            creditScore: e.target.value
+                          })
+                        )
+                      }}
+
+                    />
+                  </Grid>
+
+                </Grid>
+
+              </ExpansionPanelDetails>
+
+            </ExpansionPanel>
+
+            <Button
+              variant="contained"
+              color="primary"
+              style={{ marginTop: 20 }}
+              onClick={handleStartUnderwriting}
+              disabled={loading}
+            >
+              Start Underwriting
+            </Button>
+
+          </Paper>
+        )}
+
+
+
+      {application.underwriting &&
+        application.currentStage !== 'UNDERWRITING' &&
+        application.underwriting.status !== 'REJECTED' && (
+
+          <Paper style={{ marginTop: 24, padding: 24 }}>
+
+            <Typography variant="headline" gutterBottom>
+              Underwriting Details
+            </Typography>
+
+            <Divider style={{ marginBottom: 20 }} />
+
+            <Grid container spacing={8}>
+
+              <DataRow
+                label="Monthly Income"
+                value={application.underwriting.income}
+              />
+
+              <DataRow
+                label="Monthly Expenses"
+                value={application.underwriting.expenses}
+              />
+
+              <DataRow
+                label="Credit Score"
+                value={application.underwriting.creditScore}
+              />
+
+              <DataRow
+                label="Status"
+                value={application.underwriting.status}
+              />
+
+            </Grid>
+
+          </Paper>
+        )}
+      {application.underwriting &&
+        application.underwriting.status === 'REJECTED' && (
+
+          <Paper style={{ marginTop: 24, padding: 24 }}>
+
+            <Typography variant="headline" gutterBottom>
+              Underwriting Rejected
+            </Typography>
+
+            <Divider style={{ marginBottom: 20 }} />
+
+            <Grid container spacing={8}>
+
+              <DataRow label="Monthly Income" value={application.underwriting.income} />
+              <DataRow label="Monthly Expenses" value={application.underwriting.expenses} />
+              <DataRow label="Credit Score" value={application.underwriting.creditScore} />
+              <DataRow label="Underwriting Status" value="REJECTED" />
+              <DataRow
+                label="Rejection Reason"
+                value={application.underwriting.reviewReason || 'Not Provided'}
+              />
+
+              {application.underwriting.reviewedAt && (
+                <DataRow
+                  label="Reviewed At"
+                  value={new Date(application.underwriting.reviewedAt).toLocaleString()}
+                />
+              )}
+
+            </Grid>
+
+          </Paper>
+        )}
+
+      {application.currentStage === 'COMPLETED' && (
+        <Paper style={{ marginTop: 24, padding: 24 }}>
+          <Typography variant="headline">
+            Final Decision
+          </Typography>
+
+          <Divider style={{ marginBottom: 20 }} />
+
+          <Typography>
+            Status: {application.currentStatus}
+          </Typography>
+
+          {application.decision?.reason && (
+            <Typography>
+              Reason: {application.decision.reason}
+            </Typography>
+          )}
+        </Paper>
+      )}
+
+
 
     </div>
   )

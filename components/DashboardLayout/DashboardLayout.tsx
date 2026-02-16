@@ -13,14 +13,18 @@ import Divider from '@material-ui/core/Divider'
 // Import your sub-components
 import CreateApplication from '../application/CreateApplication'
 import ViewApplications from '../application/ViewApplications'
-import ApplicationDetailandStepper from'../application/ApplicationDetailandStepper';
+import ApplicationDetailandStepper from '../application/ApplicationDetailandStepper';
 import UserManagement from '../Admin/UserManagement'
 import KYCApplications from '../Admin/KYCApplications'
 import KycComplete from '../Admin/KycComplete'
+import UnderwritingApplications from '../Admin/UnderwritingApplications'
+import UnderwritingComplete from '../Admin/UnderwritingComplete'
+import ApplicationDecision from '../Admin/ApplicationDecision'
+import ApplicationAppRej from '../Admin/ApplicationAppRej'
 
 interface Props {
   children: React.ReactNode;
-  role: string; 
+  role: string;
 }
 
 const DashboardLayout: React.FC<Props> = ({ children, role }) => {
@@ -46,19 +50,27 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
   const renderContent = () => {
     switch (currentView) {
       case 'CREATE_APP':
-      return <CreateApplication onMenuSelect={onMenuSelect} /> // Pass it here
-    case 'VIEW_APP':
-      return <ViewApplications onMenuSelect={onMenuSelect} onMenuSelect2={onMenuSelect2} />   // Pass it here
+        return <CreateApplication onMenuSelect={onMenuSelect} /> // Pass it here
+      case 'VIEW_APP':
+        return <ViewApplications onMenuSelect={onMenuSelect} onMenuSelect2={onMenuSelect2} />   // Pass it here
       case 'USER_MGMT':
         return <UserManagement onMenuSelect={onMenuSelect} /> // Pass it here
       case 'KYC_APPLICATIONS':
         return <KYCApplications onMenuSelect2={onMenuSelect2} /> // Pass it here
-        case 'APP_DETAIL':
-          return <ApplicationDetailandStepper onMenuSelect={onMenuSelect} applicationNumber={applicationNumber!} /> // Pass the application number here
-        case 'KYC_APP_REJ':
-          return <KycComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} /> // Pass the application number here
+      case 'APP_DETAIL':
+        return <ApplicationDetailandStepper onMenuSelect={onMenuSelect} applicationNumber={applicationNumber!} /> // Pass the application number here
+      case 'KYC_APP_REJ':
+        return <KycComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
+      case 'UNDERWRITING':// Pass the application number here
+        return <UnderwritingApplications onMenuSelect2={onMenuSelect2} />
+      case 'UNDERWRITING_APP_REJ':
+        return <UnderwritingComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
+      case 'APPLICATION_DECISION':
+        return <ApplicationDecision onMenuSelect2={onMenuSelect2} />
+      case 'DECISION_DETAIL':
+        return <ApplicationAppRej applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
       default:
-        return children 
+        return children
     }
   }
 
@@ -66,7 +78,7 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
     try {
       const res = await fetch('/api/auth/logout', { method: 'POST' });
       if (res.status === 200) {
-        Router.push('/index'); 
+        Router.push('/index');
       }
     } catch (err) {
       console.error("Logout failed", err);
@@ -106,6 +118,12 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
               </ListItem>
               <ListItem button onClick={() => onMenuSelect('KYC_APPLICATIONS')}>
                 <ListItemText primary="KYC Applications" />
+              </ListItem>
+              <ListItem button onClick={() => onMenuSelect('UNDERWRITING')}>
+                <ListItemText primary="Underwriting Applications" />
+              </ListItem>
+              <ListItem button onClick={() => onMenuSelect('APPLICATION_DECISION')}>
+                <ListItemText primary="Application Decision" />
               </ListItem>
             </React.Fragment>
           ) : (

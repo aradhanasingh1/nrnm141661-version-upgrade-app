@@ -86,3 +86,27 @@ export const completeKycSchema = z.object({
   result: z.enum(['VERIFIED', 'FAILED']),
   reason: z.string().optional().nullable()
 })
+// schema for validating underwriting stage submission
+export const startUnderwritingSchema = z.object({
+  income: z
+    .number({ required_error: 'Income is required' })
+    .positive('Income must be positive'),
+
+  expenses: z
+    .number({ required_error: 'Expenses are required' })
+    .nonnegative('Expenses cannot be negative'),
+
+  creditScore: z
+    .number({ required_error: 'Credit score is required' })
+    .min(300, 'Credit score must be between 300 and 900')
+    .max(900, 'Credit score must be between 300 and 900')
+})
+
+export const completeUnderwritingSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']).optional(),
+  reason: z.string().optional().nullable()
+})
+
+export const rejectDecisionSchema = z.object({
+  reason: z.string().min(3, 'Rejection reason is required')
+})

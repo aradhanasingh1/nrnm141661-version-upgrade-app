@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@material-ui/core": "1.5.1",
+    "@material-ui/icons": "^1.1.1",
     "@zeit/next-typescript": "^1.1.1",
     "aws-sdk": "2.528.0",
     "axios": "^1.6.0",

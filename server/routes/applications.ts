@@ -141,8 +141,20 @@ router.put('/:id/info', async (req, res) => {
 
     if (!validation.success) {
       return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_FAILED',
         message: 'Validation failed',
         errors: validation.error.flatten()
+      })
+    }
+
+    const role = req.headers['x-role']
+
+    if (role !== 'AGENT') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Only AGENT can update info'
       })
     }
 
@@ -150,10 +162,35 @@ router.put('/:id/info', async (req, res) => {
     const { id } = req.params
 
     if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid application id' })
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
     }
 
-    const result = await db.collection(COLLECTION).updateOne(
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔥 Stage guard
+    if (app.stage !== 'INFO') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `Info cannot be updated at stage ${app.stage}`
+      })
+    }
+
+    await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
@@ -164,19 +201,21 @@ router.put('/:id/info', async (req, res) => {
       }
     )
 
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ message: 'Application not found' })
-    }
-
     res.json({
       success: true,
       message: 'Info updated successfully. Stage moved to KYC.'
     })
+
   } catch (err) {
     console.error(err)
-    res.status(500).json({ message: 'Failed to update application info' })
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Failed to update application info'
+    })
   }
 })
+
 
 /* ======================================================
    KYC SUBMIT
@@ -187,6 +226,8 @@ router.put('/:id/kyc/submit', async (req, res) => {
 
     if (!validation.success) {
       return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_FAILED',
         message: 'Validation failed',
         errors: validation.error.flatten()
       })
@@ -196,10 +237,37 @@ router.put('/:id/kyc/submit', async (req, res) => {
     const { id } = req.params
 
     if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid application id' })
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
     }
 
-    const result = await db.collection(COLLECTION).updateOne(
+    // 🔥 STEP 1: Fetch application first
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔥 STEP 2: Stage Guardrail
+    if (app.stage !== 'KYC') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `KYC cannot be submitted at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 STEP 3: Update KYC
+    await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
@@ -211,19 +279,21 @@ router.put('/:id/kyc/submit', async (req, res) => {
       }
     )
 
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ message: 'Application not found' })
-    }
-
     res.json({
       success: true,
       message: 'KYC submitted successfully'
     })
+
   } catch (err) {
     console.error(err)
-    res.status(500).json({ message: 'Failed to submit KYC' })
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Failed to submit KYC'
+    })
   }
 })
+
 
 /* ======================================================
    KYC COMPLETE (Dynamic DB Validation)
@@ -234,6 +304,8 @@ router.put('/:id/kyc/complete', async (req, res) => {
 
     if (!validation.success) {
       return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_FAILED',
         message: 'Validation failed',
         errors: validation.error.flatten()
       })
@@ -241,9 +313,14 @@ router.put('/:id/kyc/complete', async (req, res) => {
 
     const db = await connect()
     const { id } = req.params
+    const role = req.headers['x-role']
 
     if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid application id' })
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
     }
 
     const app = await db.collection(COLLECTION).findOne({
@@ -251,18 +328,48 @@ router.put('/:id/kyc/complete', async (req, res) => {
     })
 
     if (!app) {
-      return res.status(404).json({ message: 'Application not found' })
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
     }
 
+    // 🔥 ROLE CHECK (ADMIN ONLY)
+    if (role !== 'ADMIN') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Only ADMIN can complete KYC'
+      })
+    }
+
+    // 🔥 STAGE CHECK
+    if (app.stage !== 'KYC') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `KYC cannot be completed at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 STATUS CHECK (must be submitted)
+    if (app.kyc?.status !== 'SUBMITTED') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'KYC must be SUBMITTED before completion'
+      })
+    }
+
+    // 🔥 REAL DB VALIDATION
     const storedIdType = app.info?.idType
     const storedIdNumber = app.info?.idNumber
-
     const enteredIdType = app.kyc?.idType
     const enteredIdNumber = app.kyc?.idNumber
 
     let finalResult = validation.data.result
 
-    /* 🔥 REAL DB VALIDATION */
     if (
       storedIdType !== enteredIdType ||
       storedIdNumber !== enteredIdNumber
@@ -290,11 +397,17 @@ router.put('/:id/kyc/complete', async (req, res) => {
           ? 'KYC verified. Stage moved to UNDERWRITING.'
           : 'KYC failed due to ID mismatch.'
     })
+
   } catch (err) {
     console.error(err)
-    res.status(500).json({ message: 'Failed to complete KYC' })
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Failed to complete KYC'
+    })
   }
 })
+
 
 /* ======================================================
    UNDERWRITING START 
@@ -306,6 +419,8 @@ router.put('/:id/underwriting/start', async (req, res) => {
 
     if (!validation.success) {
       return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_FAILED',
         message: 'Validation failed',
         errors: validation.error.flatten()
       })
@@ -313,6 +428,54 @@ router.put('/:id/underwriting/start', async (req, res) => {
 
     const db = await connect()
     const { id } = req.params
+    const role = req.headers['x-role']
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
+    }
+
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔐 Role check (only AGENT submits underwriting)
+    if (role !== 'AGENT') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Only AGENT can submit underwriting'
+      })
+    }
+
+    // 🔥 Stage guardrail
+    if (app.stage !== 'UNDERWRITING') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `Underwriting cannot be submitted at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 KYC must be VERIFIED
+    if (app.kyc?.status !== 'VERIFIED') {
+      return res.status(400).json({
+        success: false,
+        code: 'KYC_NOT_VERIFIED',
+        message: 'KYC must be VERIFIED before underwriting'
+      })
+    }
 
     await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
@@ -321,8 +484,7 @@ router.put('/:id/underwriting/start', async (req, res) => {
           underwriting: {
             ...validation.data,
             status: 'SUBMITTED'
-          },
-          stage: 'UNDERWRITING'
+          }
         }
       }
     )
@@ -331,10 +493,17 @@ router.put('/:id/underwriting/start', async (req, res) => {
       success: true,
       message: 'Underwriting submitted successfully.'
     })
+
   } catch (err) {
-    res.status(500).json({ message: 'Failed to submit underwriting' })
+    console.error(err)
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Failed to submit underwriting'
+    })
   }
 })
+
 
 /* ======================================================
    UNDERWRITING COMPLETE 
@@ -346,12 +515,52 @@ router.put('/:id/underwriting/complete', async (req, res) => {
 
     if (role !== 'ADMIN') {
       return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
         message: 'Only ADMIN can complete underwriting'
       })
     }
 
     const db = await connect()
     const { id } = req.params
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
+    }
+
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔥 Stage guard
+    if (app.stage !== 'UNDERWRITING') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `Cannot complete underwriting at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 Must be submitted first
+    if (app.underwriting?.status !== 'SUBMITTED') {
+      return res.status(400).json({
+        success: false,
+        code: 'UNDERWRITING_NOT_SUBMITTED',
+        message: 'Underwriting must be SUBMITTED before completion'
+      })
+    }
 
     await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
@@ -367,10 +576,17 @@ router.put('/:id/underwriting/complete', async (req, res) => {
       success: true,
       message: 'Underwriting completed. Stage moved to DECISION.'
     })
+
   } catch (err) {
-    res.status(500).json({ message: 'Failed to complete underwriting' })
+    console.error(err)
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Failed to complete underwriting'
+    })
   }
 })
+
 
 /* ======================================================
    DECISION APPROVE 
@@ -382,12 +598,61 @@ router.post('/:id/decision/approve', async (req, res) => {
 
     if (role !== 'ADMIN') {
       return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
         message: 'Only ADMIN can approve'
       })
     }
 
     const db = await connect()
     const { id } = req.params
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
+    }
+
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔥 Must be at DECISION stage
+    if (app.stage !== 'DECISION') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `Cannot approve at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 Underwriting must be completed
+    if (app.underwriting?.status !== 'COMPLETED') {
+      return res.status(400).json({
+        success: false,
+        code: 'UNDERWRITING_NOT_COMPLETED',
+        message: 'Underwriting must be completed before approval'
+      })
+    }
+
+    // 🔥 Prevent double decision
+    if (app.decision?.status) {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_DECIDED',
+        message: 'Application decision already taken'
+      })
+    }
 
     await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
@@ -409,9 +674,15 @@ router.post('/:id/decision/approve', async (req, res) => {
     })
 
   } catch (err) {
-    res.status(500).json({ message: 'Approval failed' })
+    console.error(err)
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Approval failed'
+    })
   }
 })
+
 
 /* ======================================================
    DECISION REJECT 
@@ -424,12 +695,16 @@ router.post('/:id/decision/reject', async (req, res) => {
 
     if (role !== 'ADMIN') {
       return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
         message: 'Only ADMIN can reject'
       })
     }
 
-    if (!reason) {
+    if (!reason || reason.trim() === '') {
       return res.status(400).json({
+        success: false,
+        code: 'REASON_REQUIRED',
         message: 'Rejection reason is required'
       })
     }
@@ -437,13 +712,60 @@ router.post('/:id/decision/reject', async (req, res) => {
     const db = await connect()
     const { id } = req.params
 
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ID',
+        message: 'Invalid application id'
+      })
+    }
+
+    const app = await db.collection(COLLECTION).findOne({
+      _id: new ObjectId(id)
+    })
+
+    if (!app) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Application not found'
+      })
+    }
+
+    // 🔥 Must be at DECISION stage
+    if (app.stage !== 'DECISION') {
+      return res.status(400).json({
+        success: false,
+        code: 'STAGE_MISMATCH',
+        message: `Cannot reject at stage ${app.stage}`
+      })
+    }
+
+    // 🔥 Underwriting must be completed
+    if (app.underwriting?.status !== 'COMPLETED') {
+      return res.status(400).json({
+        success: false,
+        code: 'UNDERWRITING_NOT_COMPLETED',
+        message: 'Underwriting must be completed before rejection'
+      })
+    }
+
+    // 🔥 Prevent double decision
+    if (app.decision?.status) {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_DECIDED',
+        message: 'Application decision already taken'
+      })
+    }
+
     await db.collection(COLLECTION).updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
           decision: {
             status: 'REJECTED',
-            reason,
+            reason: reason.trim(),
             decidedAt: new Date()
           },
           stage: 'COMPLETED',
@@ -458,8 +780,14 @@ router.post('/:id/decision/reject', async (req, res) => {
     })
 
   } catch (err) {
-    res.status(500).json({ message: 'Rejection failed' })
+    console.error(err)
+    res.status(500).json({
+      success: false,
+      code: 'SERVER_ERROR',
+      message: 'Rejection failed'
+    })
   }
 })
+
 
 export default router

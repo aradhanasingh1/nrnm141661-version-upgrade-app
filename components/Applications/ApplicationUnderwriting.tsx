@@ -34,7 +34,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
       expenses: '',
       creditScore: '',
       loading: true,
-      role: 'USER',
+      role: 'AGENT',
       status: '',
       success: false,
       apiMessage: ''
@@ -51,7 +51,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
         const app = await res.json()
 
         this.setState({
-          role: roleFromStorage || 'USER',
+          role: roleFromStorage || 'AGENT',
           income: app.underwriting?.income || '',
           expenses: app.underwriting?.expenses || '',
           creditScore: app.underwriting?.creditScore || '',
@@ -76,12 +76,17 @@ class ApplicationUnderwriting extends React.Component<any, State> {
 
   submitUnderwriting = async () => {
     const id = this.getApplicationId()
+    const role = localStorage.getItem('role')
+
     this.setState({ loading: true })
 
     try {
       const res = await fetch(`/api/applications/${id}/underwriting/start`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-role': role || '' // 🔥 send role
+        },
         body: JSON.stringify({
           income: Number(this.state.income),
           expenses: Number(this.state.expenses),
@@ -115,6 +120,8 @@ class ApplicationUnderwriting extends React.Component<any, State> {
 
   completeUnderwriting = async () => {
     const id = this.getApplicationId()
+    const role = localStorage.getItem('role')
+
     this.setState({ loading: true })
 
     try {
@@ -122,7 +129,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'x-role': this.state.role
+          'x-role': role || ''
         }
       })
 
@@ -166,6 +173,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
       return <div style={{ padding: 50 }}>Loading...</div>
     }
 
+    const isAgent = role === 'AGENT'
     const isAdmin = role === 'ADMIN'
 
     const incomeNum = Number(income)
@@ -207,9 +215,9 @@ class ApplicationUnderwriting extends React.Component<any, State> {
             />
           )}
 
-          {/* 🔵 Accordion 1 - Financial Inputs */}
+          {/* Accordion 1 - Financial Inputs */}
           <ExpansionPanel defaultExpanded>
-            <ExpansionPanelSummary expandIcon={<ExpandMore/>}>
+            <ExpansionPanelSummary expandIcon={<ExpandMore />}>
               <Typography style={{ fontWeight: 500 }}>
                 Financial Inputs
               </Typography>
@@ -221,7 +229,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
                   <TextField
                     label="Monthly Income"
                     fullWidth
-                    disabled={isAdmin}
+                    disabled={!isAgent}
                     value={income}
                     onChange={(e) =>
                       this.setState({ income: e.target.value })
@@ -233,7 +241,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
                   <TextField
                     label="Monthly Expenses"
                     fullWidth
-                    disabled={isAdmin}
+                    disabled={!isAgent}
                     value={expenses}
                     onChange={(e) =>
                       this.setState({ expenses: e.target.value })
@@ -245,7 +253,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
                   <TextField
                     label="Credit Score"
                     fullWidth
-                    disabled={isAdmin}
+                    disabled={!isAgent}
                     value={creditScore}
                     onChange={(e) =>
                       this.setState({ creditScore: e.target.value })
@@ -256,10 +264,10 @@ class ApplicationUnderwriting extends React.Component<any, State> {
             </ExpansionPanelDetails>
           </ExpansionPanel>
 
-          {/* 🔵 Accordion 2 - Summary */}
+          {/* Accordion 2 - Summary */}
           {income && expenses && (
             <ExpansionPanel>
-              <ExpansionPanelSummary expandIcon={<ExpandMore/>}>
+              <ExpansionPanelSummary expandIcon={<ExpandMore />}>
                 <Typography style={{ fontWeight: 500 }}>
                   Underwriting Summary
                 </Typography>
@@ -306,7 +314,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
               ← Back
             </Button>
 
-            {!isAdmin && (
+            {isAgent && (
               <Button
                 variant="contained"
                 color="primary"

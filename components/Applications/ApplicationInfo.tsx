@@ -9,7 +9,8 @@ import {
   FormControl,
   InputLabel,
   Select,
-  MenuItem
+  MenuItem,
+  CircularProgress
 } from '@material-ui/core'
 
 interface State {
@@ -20,6 +21,7 @@ interface State {
   success: boolean
   error: string
   fieldErrors: any
+  loading: boolean
 }
 
 class ApplicationInfo extends React.Component<any, State> {
@@ -30,7 +32,8 @@ class ApplicationInfo extends React.Component<any, State> {
     idNumber: '',
     success: false,
     error: '',
-    fieldErrors: {}
+    fieldErrors: {},
+    loading: false
   }
 
   getApplicationId() {
@@ -51,13 +54,21 @@ class ApplicationInfo extends React.Component<any, State> {
 
   submit = async () => {
     const id = this.getApplicationId()
+    const role = localStorage.getItem('role') // 🔥 Get role
 
-    this.setState({ error: '', fieldErrors: {} })
+    this.setState({
+      error: '',
+      fieldErrors: {},
+      loading: true
+    })
 
     try {
       const res = await fetch('/api/applications/' + id + '/info', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-role': role || ''   // 🔥 SEND ROLE HEADER
+        },
         body: JSON.stringify({
           address: this.state.address,
           dob: this.state.dob,
@@ -69,22 +80,29 @@ class ApplicationInfo extends React.Component<any, State> {
       const data = await res.json()
 
       if (res.ok) {
-        this.setState({ success: true })
+        this.setState({ success: true, loading: false })
 
         setTimeout(() => {
           window.location.href = '/application?id=' + id
         }, 1500)
       } else {
         if (data.errors && data.errors.fieldErrors) {
-          this.setState({ fieldErrors: data.errors.fieldErrors })
+          this.setState({
+            fieldErrors: data.errors.fieldErrors,
+            loading: false
+          })
         } else {
           this.setState({
-            error: data.message || 'Failed to save info'
+            error: data.message || 'Failed to save info',
+            loading: false
           })
         }
       }
     } catch (err) {
-      this.setState({ error: 'Server error' })
+      this.setState({
+        error: 'Server error',
+        loading: false
+      })
     }
   }
 
@@ -93,7 +111,7 @@ class ApplicationInfo extends React.Component<any, State> {
   }
 
   render() {
-    const fieldErrors = this.state.fieldErrors
+    const { fieldErrors, loading } = this.state
 
     return (
       <div
@@ -188,13 +206,15 @@ class ApplicationInfo extends React.Component<any, State> {
             style={{
               marginTop: 24,
               display: 'flex',
-              justifyContent: 'space-between'
+              justifyContent: 'space-between',
+              alignItems: 'center'
             }}
           >
             <Button
               variant="contained"
               color="primary"
               onClick={this.goBack}
+              disabled={loading}
             >
               ← Back
             </Button>
@@ -203,8 +223,13 @@ class ApplicationInfo extends React.Component<any, State> {
               variant="contained"
               color="primary"
               onClick={this.submit}
+              disabled={loading}
             >
-              Submit & Continue
+              {loading ? (
+                <CircularProgress size={20} style={{ color: '#fff' }} />
+              ) : (
+                'Submit & Continue'
+              )}
             </Button>
           </div>
         </Paper>

@@ -372,4 +372,94 @@ router.put('/:id/underwriting/complete', async (req, res) => {
   }
 })
 
+/* ======================================================
+   DECISION APPROVE 
+====================================================== */
+
+router.post('/:id/decision/approve', async (req, res) => {
+  try {
+    const role = req.headers['x-role']
+
+    if (role !== 'ADMIN') {
+      return res.status(403).json({
+        message: 'Only ADMIN can approve'
+      })
+    }
+
+    const db = await connect()
+    const { id } = req.params
+
+    await db.collection(COLLECTION).updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          decision: {
+            status: 'APPROVED',
+            decidedAt: new Date()
+          },
+          stage: 'COMPLETED',
+          status: 'APPROVED'
+        }
+      }
+    )
+
+    res.json({
+      success: true,
+      message: 'Application Approved Successfully'
+    })
+
+  } catch (err) {
+    res.status(500).json({ message: 'Approval failed' })
+  }
+})
+
+/* ======================================================
+   DECISION REJECT 
+====================================================== */
+
+router.post('/:id/decision/reject', async (req, res) => {
+  try {
+    const role = req.headers['x-role']
+    const { reason } = req.body
+
+    if (role !== 'ADMIN') {
+      return res.status(403).json({
+        message: 'Only ADMIN can reject'
+      })
+    }
+
+    if (!reason) {
+      return res.status(400).json({
+        message: 'Rejection reason is required'
+      })
+    }
+
+    const db = await connect()
+    const { id } = req.params
+
+    await db.collection(COLLECTION).updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          decision: {
+            status: 'REJECTED',
+            reason,
+            decidedAt: new Date()
+          },
+          stage: 'COMPLETED',
+          status: 'REJECTED'
+        }
+      }
+    )
+
+    res.json({
+      success: true,
+      message: 'Application Rejected'
+    })
+
+  } catch (err) {
+    res.status(500).json({ message: 'Rejection failed' })
+  }
+})
+
 export default router

@@ -111,6 +111,7 @@ class ApplicationDetail extends React.Component<any, State> {
     const info = app.info
     const kyc = app.kyc
     const underwriting = app.underwriting
+    const decision = app.decision
 
     const hasInfo =
       info &&
@@ -126,6 +127,41 @@ class ApplicationDetail extends React.Component<any, State> {
         underwriting.expenses ||
         underwriting.creditScore ||
         underwriting.status)
+
+    // ================= COLOR HELPERS =================
+
+    const getStatusColor = (status: string) => {
+      if (!status) return '#9e9e9e'
+
+      if (status === 'REJECTED' || status === 'FAILED')
+        return '#f44336'
+
+      if (status === 'APPROVED' || status === 'VERIFIED' || status === 'COMPLETED')
+        return '#4caf50'
+
+      if (status === 'SUBMITTED' || status === 'IN_PROGRESS')
+        return '#ff9800'
+
+      return '#9e9e9e'
+    }
+
+    const getStageColor = (stage: string) => {
+      if (!stage) return '#9e9e9e'
+
+      if (stage === 'DECISION')
+        return '#3f51b5'
+
+      if (stage === 'UNDERWRITING')
+        return '#673ab7'
+
+      if (stage === 'KYC')
+        return '#009688'
+
+      if (stage === 'INFO')
+        return '#2196f3'
+
+      return '#9e9e9e'
+    }
 
     return (
       <div style={{ padding: 5, background: '#f4f6f8', minHeight: '30vh' }}>
@@ -154,11 +190,18 @@ class ApplicationDetail extends React.Component<any, State> {
           <div style={{ marginBottom: 20 }}>
             <Chip
               label={`Stage: ${stage}`}
-              color="primary"
-              style={{ marginRight: 12 }}
+              style={{
+                marginRight: 12,
+                backgroundColor: getStageColor(stage),
+                color: '#fff'
+              }}
             />
             <Chip
               label={`Status: ${app.currentStatus || app.status}`}
+              style={{
+                backgroundColor: getStatusColor(app.currentStatus || app.status),
+                color: '#fff'
+              }}
             />
           </div>
 
@@ -283,10 +326,7 @@ class ApplicationDetail extends React.Component<any, State> {
                   <Chip
                     label={kyc.status}
                     style={{
-                      backgroundColor:
-                        kyc.status === 'VERIFIED'
-                          ? '#4caf50'
-                          : '#f44336',
+                      backgroundColor: getStatusColor(kyc.status),
                       color: '#fff'
                     }}
                   />
@@ -334,13 +374,58 @@ class ApplicationDetail extends React.Component<any, State> {
                   <Chip
                     label={underwriting.status}
                     style={{
-                      backgroundColor:
-                        underwriting.status === 'COMPLETED'
-                          ? '#4caf50'
-                          : '#ff9800',
+                      backgroundColor: getStatusColor(underwriting.status),
                       color: '#fff'
                     }}
                   />
+                </Grid>
+              )}
+            </Grid>
+          </Paper>
+        )}
+
+        {/* ================= DECISION DETAILS ================= */}
+        {decision && (
+          <Paper style={{ padding: 24, marginBottom: 24 }}>
+            <Typography
+              variant="title"
+              style={{ fontWeight: 600, marginBottom: 16 }}
+            >
+              Decision Details
+            </Typography>
+
+            <Divider style={{ marginBottom: 20 }} />
+
+            <Grid container spacing={8}>
+              {decision.status && (
+                <Grid item xs={12} md={6}>
+                  <Typography><strong>Status:</strong></Typography>
+                  <Chip
+                    label={decision.status}
+                    style={{
+                      marginTop: 4,
+                      backgroundColor: getStatusColor(decision.status),
+                      color: '#fff'
+                    }}
+                  />
+                </Grid>
+              )}
+
+              {decision.reason && (
+                <Grid item xs={12} md={6}>
+                  <Typography><strong>Reason:</strong></Typography>
+                  <Typography color="textSecondary">
+                    {decision.reason}
+                  </Typography>
+                </Grid>
+              )}
+
+              {decision.decidedAt && (
+                <Grid item xs={12} md={6}>
+                  <Typography><strong>Decided At:</strong></Typography>
+                  <Typography color="textSecondary">
+                    {new Date(decision.decidedAt).toLocaleString()}
+                  </Typography>
                 </Grid>
               )}
             </Grid>

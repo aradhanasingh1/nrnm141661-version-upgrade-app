@@ -154,7 +154,6 @@ const AuditTrail: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
                                 />
                             </ListItem>
 
-
                             <Typography
                                 variant="caption"
                                 style={{

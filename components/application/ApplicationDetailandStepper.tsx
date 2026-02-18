@@ -21,6 +21,13 @@ import {
 } from '@material-ui/core'
 
 import { Snackbar, CircularProgress } from '@material-ui/core'
+import PersonIcon from '@material-ui/icons/Person';
+import InfoIcon from '@material-ui/icons/Info';
+import VerifiedUserIcon from '@material-ui/icons/VerifiedUser';
+import CheckCircleIcon from '@material-ui/icons/CheckCircle';
+import GavelIcon from '@material-ui/icons/Gavel';
+import CancelIcon from '@material-ui/icons/Cancel';
+
 
 
 import EmpolymentTypes from '../../server/types/EmploymentTypes'
@@ -374,9 +381,15 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
 
 
       <Paper style={{ marginTop: 24, padding: 24 }}>
-        <Typography variant="headline" gutterBottom>
+        <Typography
+          variant="headline"
+          gutterBottom
+          style={{ display: 'flex', alignItems: 'center' }}
+        >
+          <PersonIcon style={{ marginRight: 8 }} />
           Applicant Information
         </Typography>
+
 
         <Divider style={{ marginBottom: 20 }} />
 
@@ -395,7 +408,14 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.currentStage === 'INFO' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline">Info</Typography>
+          <Typography
+            variant="headline"
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            <InfoIcon style={{ marginRight: 8, color: '#2196f3' }} />
+            Info
+          </Typography>
+
 
           <TextField
             label="Date of Birth"
@@ -456,9 +476,15 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.info && application.currentStage !== 'INFO' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline" gutterBottom>
+          <Typography
+            variant="headline"
+            gutterBottom
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            <InfoIcon style={{ marginRight: 8 }} />
             Info Details
           </Typography>
+
           <Divider style={{ marginBottom: 20 }} />
           <Grid container spacing={8}>
 
@@ -495,7 +521,14 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.currentStage === 'KYC' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline">KYC</Typography>
+          <Typography
+            variant="headline"
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            <VerifiedUserIcon style={{ marginRight: 8, color: '#ff9800' }} />
+            KYC
+          </Typography>
+
 
           <FormControl fullWidth>
             <InputLabel>ID Type</InputLabel>
@@ -550,9 +583,17 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.kyc && application.currentStage !== 'KYC' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline" gutterBottom>
+          <Typography
+            variant="headline"
+            gutterBottom
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            <VerifiedUserIcon style={{ marginRight: 8 }} />
             KYC Details
           </Typography>
+
+
+
 
           <Divider style={{ marginBottom: 20 }} />
 
@@ -593,9 +634,15 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.kyc && application.kyc.status === 'FAILED' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline" gutterBottom>
+          <Typography
+            variant="headline"
+            gutterBottom
+            style={{ display: 'flex', alignItems: 'center', color: '#d32f2f' }}
+          >
+            <CancelIcon style={{ marginRight: 8 }} />
             KYC Rejected
           </Typography>
+
 
           <Divider style={{ marginBottom: 20 }} />
 
@@ -643,7 +690,14 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       {application.currentStage === 'UNDERWRITING' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
-          <Typography variant="headline">Underwriting</Typography>
+          <Typography
+            variant="headline"
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            <GavelIcon style={{ marginRight: 8, color: '#9c27b0' }} />
+            Underwriting
+          </Typography>
+
 
           <TextField
             label="Income"
@@ -690,9 +744,15 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
 
           <Paper style={{ marginTop: 24, padding: 24 }}>
 
-            <Typography variant="headline" gutterBottom>
+            <Typography
+              variant="headline"
+              gutterBottom
+              style={{ display: 'flex', alignItems: 'center' }}
+            >
+              <GavelIcon style={{ marginRight: 8, color: '#9c27b0' }} />
               Underwriting Details
             </Typography>
+
 
             <Divider style={{ marginBottom: 20 }} />
 
@@ -727,9 +787,15 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
 
           <Paper style={{ marginTop: 24, padding: 24 }}>
 
-            <Typography variant="headline" gutterBottom>
+            <Typography
+              variant="headline"
+              gutterBottom
+              style={{ display: 'flex', alignItems: 'center', color: 'red' }}
+            >
+              <CancelIcon style={{ marginRight: 8 }} />
               Underwriting Rejected
             </Typography>
+
 
             <Divider style={{ marginBottom: 20 }} />
 
@@ -759,9 +825,19 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
 
       {application.currentStage === 'COMPLETED' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
-          <Typography variant="headline">
+          <Typography
+            variant="headline"
+            style={{ display: 'flex', alignItems: 'center' }}
+          >
+            {application.currentStatus === 'APPLICATION_REJECTED' ? (
+              <CancelIcon style={{ marginRight: 8, color: '#d32f2f' }} />
+            ) : (
+              <CheckCircleIcon style={{ marginRight: 8, color: 'green' }} />
+            )}
             Final Decision
           </Typography>
+
+
 
           <Divider style={{ marginBottom: 20 }} />
 

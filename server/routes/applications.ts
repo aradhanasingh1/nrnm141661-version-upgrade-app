@@ -8,6 +8,34 @@ const router = Router()
 const COLLECTION = 'credit_applications'
 
 /* ======================================================
+   🔥 AUDIT HELPER (ADDED ONLY)
+====================================================== */
+
+const addAuditEntry = async (
+  db: any,
+  id: string,
+  action: string,
+  oldStage: string,
+  newStage: string,
+  actor: string
+) => {
+  await db.collection(COLLECTION).updateOne(
+    { _id: new ObjectId(id) },
+    {
+      $push: {
+        audit: {
+          action,
+          oldStage,
+          newStage,
+          actor,
+          timestamp: new Date()
+        }
+      }
+    }
+  )
+}
+
+/* ======================================================
    ZOD SCHEMAS
 ====================================================== */
 
@@ -74,6 +102,16 @@ router.post('/', async (req, res) => {
     }
 
     const result = await db.collection(COLLECTION).insertOne(application)
+
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  result.insertedId.toString(),
+  'APPLICATION_CREATED',
+  'NONE',
+  'INFO',
+  'SYSTEM'
+)
 
     res.status(201).json({
       id: result.insertedId,
@@ -201,6 +239,16 @@ router.put('/:id/info', async (req, res) => {
       }
     )
 
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  id,
+  'INFO_UPDATED',
+  'INFO',
+  'KYC',
+  role as string
+)
+
     res.json({
       success: true,
       message: 'Info updated successfully. Stage moved to KYC.'
@@ -266,18 +314,28 @@ router.put('/:id/kyc/submit', async (req, res) => {
       })
     }
 
-    // 🔥 STEP 3: Update KYC
-    await db.collection(COLLECTION).updateOne(
-      { _id: new ObjectId(id) },
-      {
-        $set: {
-          kyc: {
-            ...validation.data,
-            status: 'SUBMITTED'
-          }
-        }
+   // 🔥 STEP 3: Update KYC + Audit
+   const role = req.headers['x-role']
+await db.collection(COLLECTION).updateOne(
+  { _id: new ObjectId(id) },
+  {
+    $set: {
+      kyc: {
+        ...validation.data,
+        status: 'SUBMITTED'
       }
-    )
+    },
+    $push: {
+      audit: {
+        action: 'KYC_SUBMITTED',
+        oldStage: app.stage,
+        newStage: app.stage,
+        actor: role,
+        timestamp: new Date()
+      }
+    }
+  }
+)
 
     res.json({
       success: true,
@@ -390,6 +448,18 @@ router.put('/:id/kyc/complete', async (req, res) => {
       { $set: updateData }
     )
 
+    /* 🔥 AUDIT ADDITION */
+if (finalResult === 'VERIFIED' || finalResult === 'FAILED') {
+  await addAuditEntry(
+    db,
+    id,
+    finalResult === 'VERIFIED' ? 'KYC_VERIFIED' : 'KYC_FAILED',
+    'KYC',
+    finalResult === 'VERIFIED' ? 'UNDERWRITING' : 'KYC',
+    role as string
+  )
+}
+
     res.json({
       success: true,
       message:
@@ -489,6 +559,16 @@ router.put('/:id/underwriting/start', async (req, res) => {
       }
     )
 
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  id,
+  'UNDERWRITING_SUBMITTED',
+  'UNDERWRITING',
+  'UNDERWRITING',
+  role as string
+)
+
     res.json({
       success: true,
       message: 'Underwriting submitted successfully.'
@@ -571,6 +651,16 @@ router.put('/:id/underwriting/complete', async (req, res) => {
         }
       }
     )
+
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  id,
+  'UNDERWRITING_COMPLETED',
+  'UNDERWRITING',
+  'DECISION',
+  role as string
+)
 
     res.json({
       success: true,
@@ -667,6 +757,16 @@ router.post('/:id/decision/approve', async (req, res) => {
         }
       }
     )
+
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  id,
+  'APPROVED',
+  'DECISION',
+  'COMPLETED',
+  role as string
+)
 
     res.json({
       success: true,
@@ -774,6 +874,16 @@ router.post('/:id/decision/reject', async (req, res) => {
       }
     )
 
+    /* 🔥 AUDIT ADDITION */
+await addAuditEntry(
+  db,
+  id,
+  'REJECTED',
+  'DECISION',
+  'COMPLETED',
+  role as string
+)
+
     res.json({
       success: true,
       message: 'Application Rejected'
@@ -786,6 +896,38 @@ router.post('/:id/decision/reject', async (req, res) => {
       code: 'SERVER_ERROR',
       message: 'Rejection failed'
     })
+  }
+})
+
+/* ======================================================
+   GET AUDIT
+====================================================== */
+
+router.get('/:id/audit', async (req, res) => {
+  try {
+    const db = await connect()
+    const { id } = req.params
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid application id' })
+    }
+
+    const app = await db.collection(COLLECTION).findOne(
+      { _id: new ObjectId(id) },
+      { projection: { audit: 1 } }
+    )
+
+    if (!app) {
+      return res.status(404).json({ message: 'Application not found' })
+    }
+
+    res.json({
+      success: true,
+      audit: app.audit || []
+    })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: 'Failed to fetch audit' })
   }
 })
 

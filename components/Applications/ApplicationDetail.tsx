@@ -9,12 +9,15 @@ import {
   StepLabel,
   Grid,
   Divider,
-  CircularProgress
+  CircularProgress,
+  Tabs,
+  Tab,
 } from '@material-ui/core'
 
 interface State {
   app: any
   loading: boolean
+  activeTab: number
 }
 
 const steps = ['Info', 'KYC', 'Underwriting', 'Decision']
@@ -29,7 +32,8 @@ const stageIndexMap: { [key: string]: number } = {
 class ApplicationDetail extends React.Component<any, State> {
   state: State = {
     app: null,
-    loading: true
+    loading: true,
+    activeTab: 0
   }
 
   async componentDidMount() {
@@ -164,8 +168,24 @@ class ApplicationDetail extends React.Component<any, State> {
     }
 
     return (
-      <div style={{ padding: 5, background: '#f4f6f8', minHeight: '30vh' }}>
+  <div style={{ padding: 5, background: '#f4f6f8', minHeight: '30vh' }}>
 
+    {/* ================= TABS HEADER ================= */}
+    <Paper style={{ marginBottom: 24 }}>
+      <Tabs
+        value={this.state.activeTab}
+        indicatorColor="primary"
+        textColor="primary"
+        onChange={(_, value) => this.setState({ activeTab: value })}
+      >
+        <Tab label="Details" />
+        <Tab label="Audit Timeline" />
+      </Tabs>
+    </Paper>
+
+    {/* ================= DETAILS TAB ================= */}
+    {this.state.activeTab === 0 && (
+      <>
         {/* ================= PROGRESS ================= */}
         <Paper style={{ padding: 24, marginBottom: 24 }}>
           <Typography variant="title" style={{ fontWeight: 600, marginBottom: 20 }}>
@@ -387,10 +407,7 @@ class ApplicationDetail extends React.Component<any, State> {
         {/* ================= DECISION DETAILS ================= */}
         {decision && (
           <Paper style={{ padding: 24, marginBottom: 24 }}>
-            <Typography
-              variant="title"
-              style={{ fontWeight: 600, marginBottom: 16 }}
-            >
+            <Typography variant="title" style={{ fontWeight: 600, marginBottom: 16 }}>
               Decision Details
             </Typography>
 
@@ -456,9 +473,168 @@ class ApplicationDetail extends React.Component<any, State> {
             Continue →
           </Button>
         </div>
+      </>
+    )}
 
+   {/* ================= AUDIT TAB ================= */}
+{this.state.activeTab === 1 && (
+  <Paper
+    style={{
+      padding: 32,
+      borderRadius: 8,
+      background: '#f9fafc'
+    }}
+  >
+    <Typography
+      variant="title"
+      style={{ fontWeight: 600, marginBottom: 30 }}
+    >
+      Audit Timeline
+    </Typography>
+
+    {!app.audit || app.audit.length === 0 ? (
+      <Typography color="textSecondary">
+        No audit records available
+      </Typography>
+    ) : (
+      <div
+        style={{
+          maxHeight: 500,
+          overflowY: 'auto',
+          paddingRight: 10
+        }}
+      >
+        {app.audit.slice().reverse().map((item: any, index: number) => {
+
+          /* 🎨 COLOR + ICON LOGIC */
+          let color = '#9e9e9e'
+          let bg = '#eceff1'
+          let icon = '📝'
+
+          if (
+            item.action.includes('APPROVED') ||
+            item.action.includes('VERIFIED') ||
+            item.action.includes('COMPLETED')
+          ) {
+            color = '#2e7d32'
+            bg = '#e8f5e9'
+            icon = '✔'
+          } else if (
+            item.action.includes('REJECTED') ||
+            item.action.includes('FAILED')
+          ) {
+            color = '#c62828'
+            bg = '#ffebee'
+            icon = '✖'
+          } else if (item.action.includes('SUBMITTED')) {
+            color = '#ef6c00'
+            bg = '#fff3e0'
+            icon = '⏳'
+          }
+
+          return (
+            <Paper
+              key={index}
+              elevation={1}
+              style={{
+                marginBottom: 20,
+                padding: 22,
+                borderRadius: 10,
+                background: '#fff',
+                borderLeft: `6px solid ${color}`,
+                transition: 'all 0.3s ease',
+                cursor: 'pointer'
+              }}
+              onMouseEnter={(e: any) =>
+                (e.currentTarget.style.boxShadow =
+                  '0 10px 25px rgba(0,0,0,0.15)')
+              }
+              onMouseLeave={(e: any) =>
+                (e.currentTarget.style.boxShadow =
+                  '0 2px 6px rgba(0,0,0,0.1)')
+              }
+            >
+              <Grid container spacing={16} alignItems="center">
+
+                {/* Icon Circle */}
+                <Grid item>
+                  <div
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: '50%',
+                      background: bg,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 20,
+                      fontWeight: 600,
+                      color: color
+                    }}
+                  >
+                    {icon}
+                  </div>
+                </Grid>
+
+                {/* Main Content */}
+                <Grid item xs>
+
+                  {/* Action */}
+                  <Typography
+                    style={{
+                      fontWeight: 600,
+                      fontSize: 16,
+                      marginBottom: 6
+                    }}
+                  >
+                    {item.action}
+                  </Typography>
+
+                  {/* Stage Transition */}
+                  <div style={{ marginBottom: 8 }}>
+                    <Chip
+                      label={item.oldStage || '-'}
+                      style={{
+                        background: '#e3f2fd',
+                        marginRight: 8
+                      }}
+                      // size="small"
+                    />
+
+                    <span style={{ marginRight: 8 }}>→</span>
+
+                    <Chip
+                      label={item.newStage || '-'}
+                      style={{
+                        background: '#ede7f6'
+                      }}
+                      // size="small"
+                    />
+                  </div>
+
+                  {/* Meta Info */}
+                  <Typography
+                    variant="caption"
+                    color="textSecondary"
+                  >
+                    By <strong>{item.actor}</strong> •{' '}
+                    {new Date(item.timestamp).toLocaleString()}
+                  </Typography>
+
+                </Grid>
+
+              </Grid>
+            </Paper>
+          )
+        })}
       </div>
-    )
+    )}
+  </Paper>
+)}
+
+  </div>
+)
+
   }
 }
 

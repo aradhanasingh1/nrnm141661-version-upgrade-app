@@ -86,12 +86,16 @@ class ApplicationKYC extends React.Component<any, State> {
 
   submitKYC = async () => {
     const id = this.getApplicationId()
+    const role = localStorage.getItem('role') 
     const { idType, idNumber, address } = this.state
 
     try {
       const res = await fetch(`/api/applications/${id}/kyc/submit`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-role': role || ''   // 🔥 SEND ROLE HEADER
+        },
         body: JSON.stringify({
           idType: idType,
           idNumber: idNumber,

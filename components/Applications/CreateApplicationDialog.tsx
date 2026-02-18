@@ -52,12 +52,16 @@ class CreateApplicationDialog extends React.Component<any, State> {
   }
 
   submit = async () => {
+    const role = localStorage.getItem('role') 
     this.setState({ error: '', fieldErrors: {} })
 
     try {
       const res = await fetch('/api/applications', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-role': role || ''   // 🔥 SEND ROLE HEADER
+        },
         body: JSON.stringify({
           applicantName: this.state.applicantName,
           email: this.state.email,

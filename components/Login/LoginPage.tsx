@@ -1,4 +1,4 @@
-// pages/login.tsx
+// @ts-nocheck
 import React, { useState } from "react";
 import {
   Grid,
@@ -12,45 +12,42 @@ import {
   DialogContent,
 } from "@material-ui/core";
 import SignupPage from "../Signup/SignUp";
-import { withRouter } from "next/router"; // ✅ legacy router
 
-const LoginPage = ({ router }) => {   // ✅ router comes in as a prop
+const LoginPage = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [openSignup, setOpenSignup] = useState(false);
 
-const handleLogin = async (e) => {
-  e.preventDefault();
+  const handleLogin = async (e) => {
+    e.preventDefault();
 
-  try {
-    const response = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: username, password }),
-    });
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: username, password }),
+      });
 
-    const data = await response.json();
+      const data = await response.json();
 
-    if (response.ok) {
-      console.log("Login success:", data);
+      if (response.ok) {
+        console.log("Login success:", data);
 
-      // ✅ Save token in localStorage
-     // localStorage.setItem("token", data.token);
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("role", data.role);   // ✅ save role
+        // Save token + role
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("role", data.role);
 
-      // Redirect to dashboard
-      window.location.href = "/dashboard";
-    } else {
-      setError(data.error || "Login failed");
+        // Redirect to dashboard
+        window.location.href = "/dashboard";
+      } else {
+        setError(data.error || "Login failed");
+      }
+    } catch (err) {
+      console.error("Request failed:", err);
+      setError("Request failed. Please try again.");
     }
-  } catch (err) {
-    console.error("Request failed:", err);
-    setError("Request failed. Please try again.");
-  }
-};
-
+  };
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f5f5f5" }}>
@@ -72,7 +69,7 @@ const handleLogin = async (e) => {
           }}
         >
           <img src="/static/logo.png" alt="Company Logo" width={150} height={50} />
-          <Typography variant="headline" style={{ marginTop: 24 }}>
+          <Typography variant="h5" style={{ marginTop: 24 }}>
             Welcome to...
           </Typography>
           <Typography variant="body1" style={{ marginTop: 16 }}>
@@ -94,7 +91,7 @@ const handleLogin = async (e) => {
           }}
         >
           <Paper style={{ padding: 32, width: "100%", maxWidth: 400 }} elevation={3}>
-            <Typography variant="headline" style={{ marginBottom: 8 }}>
+            <Typography variant="h5" style={{ marginBottom: 8 }}>
               Login
             </Typography>
             <Typography variant="body1" style={{ marginBottom: 24 }}>
@@ -166,4 +163,4 @@ const handleLogin = async (e) => {
   );
 };
 
-export default withRouter(LoginPage); // ✅ wrap withRouter
+export default LoginPage;

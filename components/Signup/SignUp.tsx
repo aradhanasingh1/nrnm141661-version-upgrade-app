@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React, { useState } from "react";
 import {
   IconButton,
@@ -11,7 +12,9 @@ import CloseIcon from "@material-ui/icons/Close";
 
 const roles = ["User", "Admin"];
 
-const SignUpPage = ({ onClose }) => {
+const SignUpPage = (props) => {
+  const { onClose } = props;
+
   const [formData, setFormData] = useState({
     username: "",
     email: "",
@@ -29,7 +32,6 @@ const SignUpPage = ({ onClose }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // ✅ Frontend validation
     if (!formData.username || !formData.password) {
       setPopupMessage("Username and password are required");
       setOpen(true);
@@ -37,7 +39,7 @@ const SignUpPage = ({ onClose }) => {
     }
 
     try {
-      const response = await fetch("/api/auth/signup", {
+      const response = await fetch("/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -48,8 +50,6 @@ const SignUpPage = ({ onClose }) => {
       if (response.ok) {
         setPopupMessage(data.message);
         setOpen(true);
-
-        // ✅ Close form after success
         if (onClose) onClose();
       } else {
         setPopupMessage(data.error || "Registration failed");
@@ -87,7 +87,7 @@ const SignUpPage = ({ onClose }) => {
           name="username"
           value={formData.username}
           onChange={handleChange}
-          required // ✅ enforce mandatory
+          required
         />
         <TextField
           fullWidth
@@ -106,7 +106,7 @@ const SignUpPage = ({ onClose }) => {
           type="password"
           value={formData.password}
           onChange={handleChange}
-          required // ✅ enforce mandatory
+          required
         />
         <TextField
           select
@@ -135,7 +135,6 @@ const SignUpPage = ({ onClose }) => {
         </Button>
       </form>
 
-      {/* ✅ Snackbar popup */}
       <Snackbar
         open={open}
         autoHideDuration={3000}

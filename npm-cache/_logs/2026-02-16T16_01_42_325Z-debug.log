@@ -1,0 +1,23 @@
+0 info it worked if it ends with ok
+1 verbose cli [
+1 verbose cli   'C:\\Program Files\\nodejs\\node.exe',
+1 verbose cli   'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js',
+1 verbose cli   'run',
+1 verbose cli   'dev'
+1 verbose cli ]
+2 info using npm@6.14.18
+3 info using node@v14.21.3
+4 verbose run-script [ 'predev', 'dev', 'postdev' ]
+5 info lifecycle nrnm141661-version-upgrade-app@1.0.0~predev: nrnm141661-version-upgrade-app@1.0.0
+6 info lifecycle nrnm141661-version-upgrade-app@1.0.0~dev: nrnm141661-version-upgrade-app@1.0.0
+7 verbose lifecycle nrnm141661-version-upgrade-app@1.0.0~dev: unsafe-perm in lifecycle true
+8 verbose lifecycle nrnm141661-version-upgrade-app@1.0.0~dev: PATH: C:\Program Files\nodejs\node_modules\npm\node_modules\npm-lifecycle\node-gyp-bin;C:\Users\V00554\Downloads\nrnm141661-version-upgrade-app\node_modules\.bin;C:\Users\V00554\bin;C:\Program Files\Git\mingw64\bin;C:\Program Files\Git\usr\local\bin;C:\Program Files\Git\usr\bin;C:\Program Files\Git\usr\bin;C:\Program Files\Git\mingw64\bin;C:\Program Files\Git\usr\bin;C:\Users\V00554\bin;C:\Users\V00554\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\debugCommand;C:\Users\V00554\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\copilotCli;C:\Python314\Scripts;C:\Python314;C:\Python312\Scripts;C:\Python312;C:\Program Files\Python312\Scripts;C:\Program Files\Python312;C:\app\Admin\product\21c\dbhomeXE\bin;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0;C:\WINDOWS\System32\OpenSSH;C:\Program Files\Java\jdk-17.0.10\bin;C:\Program Files\apache-maven-3.9.6\bin;C:\Program Files\gradle-8.10.2\bin;C:\Program Files\Git\cmd;C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Amazon\AWSCLIV2;C:\Program Files\Go\bin;C:\Users\V00554\AppData\Local\nvm;C:\Users\V00554\AppData\Local\nodejs;C:\Program Files\nodejs;C:\Program Files\MongoDB\Server\3.6\bin;C:\Users\V00554\AppData\Local\Programs\Python\Launcher;C:\Windows\system32\config\systemprofile\AppData\Local\Microsoft\WindowsApps;C:\Users\V00554\AppData\Local\Programs\Git\cmd;C:\Users\V00554\AppData\Local\Programs\Lens\resources\cli\bin;C:\Users\V00554\AppData\Local\Microsoft\WindowsApps;C:\Users\V00554\AppData\Local\JetBrains\IntelliJ IDEA 2024.2.3\bin;C:\Users\V00554\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\V00554\go\bin;C:\Users\V00554\AppData\Local\nvm;C:\Users\V00554\AppData\Local\nodejs;C:\Users\V00554\AppData\Roaming\npm;C:\Program Files\Git\usr\bin\vendor_perl;C:\Program Files\Git\usr\bin\core_perl
+9 verbose lifecycle nrnm141661-version-upgrade-app@1.0.0~dev: CWD: C:\Users\V00554\Downloads\nrnm141661-version-upgrade-app
+10 silly lifecycle nrnm141661-version-upgrade-app@1.0.0~dev: Args: [
+10 silly lifecycle   '/d /s /c',
+10 silly lifecycle   'ts-node-dev --project tsconfig.server.json --respawn --transpile-only --ignore-watch node_modules --ignore-watch .next --ignore-watch uploads ./server/index.ts'
+10 silly lifecycle ]
+11 timing npm Completed in 614058ms
+12 error cb() never called!
+13 error This is an error with npm itself. Please report this error at:
+14 error <https://npm.community>

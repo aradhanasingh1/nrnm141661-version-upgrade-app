@@ -1,34 +1,16 @@
-// {
-//   "compilerOptions": {
-//     "target": "es2017",
-//     "module": "commonjs",
-//     "jsx": "react",
-//     "strict": false,
-//     "esModuleInterop": true,
-//     "allowJs": true,
-//     "skipLibCheck": true,
-//     "forceConsistentCasingInFileNames": true,
-//     "noEmit": true
-//   },
-//   "include": [
-//     "components/**/*",
-//     "pages/**/*",
-//     "server/**/*"
-//   ]
-// }
-
 {
   "compilerOptions": {
-    "jsx": "react",
-    "target": "es2018",
-    "module": "commonjs",
+    "target": "es5",
+    "lib": ["dom", "es6"],
+    "jsx": "preserve",
+    "module": "esnext",
     "moduleResolution": "node",
+    "strict": false,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
-    "strict": false,
+    "allowJs": true,
     "skipLibCheck": true,
-    "types": ["node", "express"]
+    "noEmit": true
   },
-  "include": ["server/**/*", "pages/**/*"],
   "exclude": ["node_modules"]
 }

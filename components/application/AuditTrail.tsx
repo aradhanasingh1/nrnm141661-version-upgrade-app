@@ -8,7 +8,8 @@ import {
     ListItemText,
     Divider,
     CircularProgress,
-    Button
+    Button,
+    Avatar
 } from "@material-ui/core";
 
 import CheckCircleIcon from '@material-ui/icons/CheckCircle';
@@ -62,40 +63,86 @@ const AuditTrail: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
 
     const getAuditIcon = (action: string) => {
         switch (action) {
+
             case "APPLICATION_CREATED":
-                return <AssignmentIcon style={{ color: "#3f51b5" }} />;
+                return (
+                    <Avatar style={{ background: "#3f51b5", marginRight: 12 }}>
+                        <AssignmentIcon />
+                    </Avatar>
+                );
 
             case "INFO_SUBMITTED":
-                return <InfoIcon style={{ color: "#2196f3" }} />;
+                return (
+                    <Avatar style={{ background: "#2196f3", marginRight: 12 }}>
+                        <InfoIcon />
+                    </Avatar>
+                );
 
             case "KYC_SUBMITTED":
-                return <VerifiedUserIcon style={{ color: "#ff9800" }} />;
+                return (
+                    <Avatar style={{ background: "#ff9800", marginRight: 12 }}>
+                        <VerifiedUserIcon />
+                    </Avatar>
+                );
 
             case "KYC_VERIFIED":
-                return <CheckCircleIcon style={{ color: "green" }} />;
+                return (
+                    <Avatar style={{ background: "green", marginRight: 12 }}>
+                        <CheckCircleIcon />
+                    </Avatar>
+                );
 
             case "KYC_REJECTED":
-                return <CancelIcon style={{ color: "red" }} />;
+                return (
+                    <Avatar style={{ background: "red", marginRight: 12 }}>
+                        <CancelIcon />
+                    </Avatar>
+                );
 
             case "UNDERWRITING_SUBMITTED":
-                return <GavelIcon style={{ color: "#9c27b0" }} />;
+                return (
+                    <Avatar style={{ background: "#9c27b0", marginRight: 12 }}>
+                        <GavelIcon />
+                    </Avatar>
+                );
 
             case "UNDERWRITING_APPROVED":
-                return <CheckCircleIcon style={{ color: "green" }} />;
+                return (
+                    <Avatar style={{ background: "green", marginRight: 12 }}>
+                        <CheckCircleIcon />
+                    </Avatar>
+                );
 
             case "UNDERWRITING_REJECTED":
-                return <CancelIcon style={{ color: "red" }} />;
+                return (
+                    <Avatar style={{ background: "red", marginRight: 12 }}>
+                        <CancelIcon />
+                    </Avatar>
+                );
 
             case "APPLICATION_APPROVED":
-                return <CheckCircleIcon style={{ color: "green" }} />;
+                return (
+                    <Avatar style={{ background: "green", marginRight: 12 }}>
+                        <CheckCircleIcon />
+                    </Avatar>
+                );
 
             case "APPLICATION_REJECTED":
-                return <CancelIcon style={{ color: "red" }} />;
+                return (
+                    <Avatar style={{ background: "red", marginRight: 12 }}>
+                        <CancelIcon />
+                    </Avatar>
+                );
 
             default:
-                return <AssignmentIcon />;
+                return (
+                    <Avatar style={{ background: "#9e9e9e", marginRight: 12 }}>
+                        <AssignmentIcon />
+                    </Avatar>
+                );
         }
     };
+
 
 
     return (<>

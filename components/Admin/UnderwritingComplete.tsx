@@ -23,32 +23,84 @@ const UnderwritingComplete: React.FC<Props> = ({
   const [application, setApplication] = useState<any>(null)
   const [rejectReason, setRejectReason] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchApplication()
-  }, [])
+  /* ==============================
+     CENTRAL ERROR HANDLER
+  ============================== */
+
+  const handleApiError = (err: any) => {
+
+    const apiError = err.response?.data?.error
+
+    if (!apiError) {
+      setError("Unexpected server error")
+      return
+    }
+
+    switch (apiError.code) {
+      case "VALIDATION_ERROR":
+        setError(apiError.message)
+        break
+      case "STAGE_MISMATCH":
+        setError("Invalid stage transition.")
+        break
+      case "NOT_FOUND":
+        setError("Application not found.")
+        break
+      case "INVALID_STATE":
+        setError("This underwriting has already been completed.")
+        break
+      default:
+        setError(apiError.message || "Something went wrong")
+    }
+  }
+
+  /* ==============================
+     FETCH APPLICATION
+  ============================== */
 
   const fetchApplication = async () => {
     try {
+      setLoading(true)
+      setError(null)
+
       const res = await axios.get(`/api/application/${applicationNumber}`)
-      setApplication(res.data)
+
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Failed to load application")
+        return
+      }
+
+      setApplication(res.data.data)
+
     } catch (err) {
-      setError('Failed to load application')
+      handleApiError(err)
+    } finally {
+      setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchApplication()
+  }, [applicationNumber])
+
+  /* ==============================
+     COMPLETE UNDERWRITING
+  ============================== */
 
   const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
 
     if (decision === 'REJECTED' && !rejectReason.trim()) {
-      alert('Reject reason is required')
+      setError("Reject reason is required")
       return
     }
 
     try {
       setLoading(true)
+      setError(null)
 
-      await axios.put(
+      const res = await axios.put(
         `/api/application/${applicationNumber}/underwriting/complete`,
         {
           decision,
@@ -56,23 +108,25 @@ const UnderwritingComplete: React.FC<Props> = ({
         }
       )
 
-      alert(`Underwriting ${decision} successfully`)
-
-      onMenuSelect('UNDERWRITING')
-
-    } catch (err: any) {
-
-      if (err.response && err.response.status === 400) {
-        alert(err.response.data.message)
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Failed to complete underwriting")
         return
       }
 
-      alert('Failed to complete underwriting')
+      alert(res.data.message)
 
+      onMenuSelect('UNDERWRITING_APPLICATIONS')
+
+    } catch (err) {
+      handleApiError(err)
     } finally {
       setLoading(false)
     }
   }
+
+  /* ==============================
+     RENDER
+  ============================== */
 
   if (!application) {
     return <Typography>Loading Underwriting details...</Typography>
@@ -88,8 +142,9 @@ const UnderwritingComplete: React.FC<Props> = ({
       <Divider style={{ marginBottom: 20 }} />
 
       <Grid container spacing={16}>
+
         <Grid item xs={12} sm={6}>
-          <Typography variant="subheading">
+          <Typography variant="subtitle1">
             Applicant Details
           </Typography>
           <Typography>Name: {application.applicantName}</Typography>
@@ -125,8 +180,6 @@ const UnderwritingComplete: React.FC<Props> = ({
               : 'N/A'}
           </Typography>
 
-
-
           <Chip
             label={`Status: ${application.underwriting?.status}`}
             color="primary"
@@ -145,6 +198,7 @@ const UnderwritingComplete: React.FC<Props> = ({
         rows={3}
         value={rejectReason}
         onChange={(e) => setRejectReason(e.target.value)}
+        disabled={loading}
         style={{ marginBottom: 20 }}
       />
 
@@ -170,6 +224,7 @@ const UnderwritingComplete: React.FC<Props> = ({
       <Button
         variant="outlined"
         style={{ marginLeft: 16 }}
+        disabled={loading}
         onClick={() => onMenuSelect('UNDERWRITING_APPLICATIONS')}
       >
         Back

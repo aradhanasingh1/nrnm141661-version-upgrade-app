@@ -16,80 +16,142 @@ interface Props {
   onMenuSelect: (view: string) => void
 }
 
-const ApplicationAppRej: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
+const ApplicationAppRej: React.FC<Props> = ({
+  applicationNumber,
+  onMenuSelect
+}) => {
 
   const [application, setApplication] = useState<any>(null)
   const [reason, setReason] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchApplication()
-  }, [])
+  /* ==============================
+     CENTRAL ERROR HANDLER
+  ============================== */
 
-  const fetchApplication = async () => {
-    try {
-      const res = await axios.get(`/api/application/${applicationNumber}`)
-      setApplication(res.data)
-    } catch (err: any) {
-      if (err.response && err.response.status === 400) {
-        alert(err.response.data.error)
-        onMenuSelect('APPLICATION_DECISION')
-        return
-      }
-      setError('Failed to load application')
+  const handleApiError = (err: any) => {
+
+    const apiError = err.response?.data?.error
+
+    if (!apiError) {
+      setError("Unexpected server error")
+      return
+    }
+
+    switch (apiError.code) {
+      case "VALIDATION_ERROR":
+        setError(apiError.message)
+        break
+      case "STAGE_MISMATCH":
+        setError("Invalid stage transition.")
+        break
+      case "NOT_FOUND":
+        setError("Application not found.")
+        break
+      case "INVALID_STATE":
+        setError("Decision already taken.")
+        break
+      default:
+        setError(apiError.message || "Something went wrong")
     }
   }
 
-  const handleApprove = async () => {
+  /* ==============================
+     FETCH APPLICATION
+  ============================== */
+
+  const fetchApplication = async () => {
     try {
       setLoading(true)
+      setError(null)
 
-      const res = await axios.post(
-        `/api/application/${applicationNumber}/decision/approve`
-      )
+      const res = await axios.get(`/api/application/${applicationNumber}`)
 
-      alert(res.data.message)
-      onMenuSelect('APPLICATION_DECISION')
-
-    } catch (err: any) {
-      if (err.response && err.response.status === 400) {
-        alert(err.response.data.error)
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Failed to load application")
+        return
       }
-      alert('Approval failed')
+
+      setApplication(res.data.data)
+
+    } catch (err) {
+      handleApiError(err)
     } finally {
       setLoading(false)
     }
   }
 
+  useEffect(() => {
+    fetchApplication()
+  }, [applicationNumber])
+
+  /* ==============================
+     APPROVE APPLICATION
+  ============================== */
+
+  const handleApprove = async () => {
+    try {
+      setLoading(true)
+      setError(null)
+
+      const res = await axios.post(
+        `/api/application/${applicationNumber}/decision/approve`
+      )
+
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Approval failed")
+        return
+      }
+
+      alert(res.data.message)
+      onMenuSelect('APPLICATION_DECISION')
+
+    } catch (err) {
+      handleApiError(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /* ==============================
+     REJECT APPLICATION
+  ============================== */
+
   const handleReject = async () => {
 
     if (!reason.trim()) {
-      setError('Rejection reason is required')
+      setError("Rejection reason is required")
       return
     }
 
     try {
       setLoading(true)
+      setError(null)
 
       const res = await axios.post(
         `/api/application/${applicationNumber}/decision/reject`,
         { reason }
       )
 
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Rejection failed")
+        return
+      }
+
       alert(res.data.message)
       onMenuSelect('APPLICATION_DECISION')
 
-    } catch (err: any) {
-      if (err.response && err.response.status === 400) {
-        alert(err.response.data.error)
-        return
-      }
-      alert('Rejection failed')
+    } catch (err) {
+      handleApiError(err)
     } finally {
       setLoading(false)
     }
   }
+
+  /* ==============================
+     RENDER
+  ============================== */
 
   if (!application) {
     return <Typography>Loading decision details...</Typography>
@@ -107,16 +169,18 @@ const ApplicationAppRej: React.FC<Props> = ({ applicationNumber, onMenuSelect })
       <Grid container spacing={16}>
 
         <Grid item xs={12} sm={6}>
-          <Typography variant="subheading">
+          <Typography variant="subtitle1">
             Applicant
           </Typography>
           <Typography>Name: {application.applicantName}</Typography>
           <Typography>Email: {application.applicantEmail}</Typography>
-          <Typography>Amount: {application.currency} {application.amount}</Typography>
+          <Typography>
+            Amount: {application.currency} {application.amount}
+          </Typography>
         </Grid>
 
         <Grid item xs={12} sm={6}>
-          <Typography variant="subheading">
+          <Typography variant="subtitle1">
             Underwriting
           </Typography>
           <Typography>Status: {application.underwriting?.status}</Typography>
@@ -128,7 +192,6 @@ const ApplicationAppRej: React.FC<Props> = ({ applicationNumber, onMenuSelect })
               ? `${(application.underwriting.debtToIncomeRatio * 100).toFixed(0)}%`
               : 'N/A'}
           </Typography>
-
         </Grid>
 
       </Grid>
@@ -143,8 +206,9 @@ const ApplicationAppRej: React.FC<Props> = ({ applicationNumber, onMenuSelect })
           value={reason}
           onChange={(e) => {
             setReason(e.target.value)
-            setError('')
+            setError(null)
           }}
+          disabled={loading}
         />
         {error && <FormHelperText>{error}</FormHelperText>}
       </FormControl>
@@ -173,12 +237,14 @@ const ApplicationAppRej: React.FC<Props> = ({ applicationNumber, onMenuSelect })
 
         <Button
           variant="outlined"
+          disabled={loading}
           onClick={() => onMenuSelect('APPLICATION_DECISION')}
         >
           Back
         </Button>
 
       </div>
+
     </Paper>
   )
 }

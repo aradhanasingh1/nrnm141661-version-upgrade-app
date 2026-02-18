@@ -12,33 +12,17 @@ import {
     TextField
 } from '@material-ui/core'
 
-interface KycApplication {
+interface UnderwritingApplication {
     applicationNumber: string
     applicantName: string
     applicantEmail: string
     applicantPhone: string
     amount: number
     currency: string
-    applicationType: string
     purpose: string
     currentStatus: string
     currentStage: string
-    info: {
-        dob: string
-        panNumber: string
-        employmentType: string
-        monthlyIncome: number
-    }
-    kyc: {
-        idType: string
-        idNumber: string
-        address: string
-        status: string
-    }
-    underwriting: {
-        income: number
-        expenses: number
-        creditScore: number
+    underwriting?: {
         status: string
     }
 }
@@ -49,78 +33,143 @@ interface Props {
 
 const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
 
-    const [applications, setApplications] = useState<KycApplication[]>([])
+    const [applications, setApplications] = useState<UnderwritingApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
-    const [error, setError] = useState('')
+    const [error, setError] = useState<string | null>(null)
+    const [loading, setLoading] = useState(false)
 
-    const fetchUnderwritingApplications = async () => {
+    /* ==============================
+       CENTRAL ERROR HANDLER
+    ============================== */
+
+    const handleApiError = (err: any) => {
+
+        const apiError = err.response?.data?.error
+
+        if (!apiError) {
+            setError("Unexpected server error")
+            return
+        }
+
+        switch (apiError.code) {
+            case "NOT_FOUND":
+                setError("Application not found")
+                break
+            case "SERVER_ERROR":
+                setError("Server error occurred")
+                break
+            default:
+                setError(apiError.message || "Something went wrong")
+        }
+    }
+
+    /* ==============================
+       FETCH UNDERWRITING APPS
+    ============================== */
+
+    const fetchUnderwritingApps = async () => {
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get('/api/admin/underwriting-applications')
-            setApplications(res.data)
-            setError('')
+
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Failed to load applications")
+                return
+            }
+
+            setApplications(res.data.data)
+
         } catch (err) {
-            setError('Failed to load Underwriting applications')
+            handleApiError(err)
+        } finally {
+            setLoading(false)
         }
     }
 
     useEffect(() => {
-        fetchUnderwritingApplications()
+        fetchUnderwritingApps()
     }, [])
+
+    /* ==============================
+       SEARCH FUNCTIONALITY
+    ============================== */
 
     const handleSearch = async () => {
 
         if (!searchValue.trim()) {
-            fetchUnderwritingApplications()
+            fetchUnderwritingApps()
             return
         }
 
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get(
                 `/api/application/${searchValue.trim()}`
             )
 
-            // Only show if it's in Underwriting stage
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Search failed")
+                setApplications([])
+                return
+            }
+
+            const app = res.data.data
+
             if (
-                res.data.currentStage === 'UNDERWRITING' &&
-                res.data.underwriting?.status === 'SUBMITTED'
+                app.currentStage === 'UNDERWRITING' &&
+                app.underwriting?.status === 'SUBMITTED'
             ) {
-                setApplications([res.data])
-                setError('')
+                setApplications([app])
             } else {
                 setApplications([])
-                setError('Application is not in Underwriting submitted stage')
+                setError("Application is not in UNDERWRITING SUBMITTED stage")
             }
 
         } catch (err) {
+            handleApiError(err)
             setApplications([])
-            setError('Application not found')
+        } finally {
+            setLoading(false)
         }
     }
+
+    /* ==============================
+       RENDER
+    ============================== */
 
     return (
         <Paper style={{ padding: 24, width: '100%', overflowX: 'auto' }}>
 
-            <Typography variant="title" gutterBottom>
+            <Typography variant="headline" gutterBottom>
                 Underwriting Applications
             </Typography>
 
-            {/* 🔍 Search Bar */}
+            {/* SEARCH BAR */}
             <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
                 <TextField
                     label="Application Number"
                     value={searchValue}
                     onChange={(e) => setSearchValue(e.target.value)}
+                    disabled={loading}
                 />
+
                 <Button
                     variant="contained"
                     color="primary"
                     onClick={handleSearch}
+                    disabled={loading}
                 >
-                    Search
+                    {loading ? "Searching..." : "Search"}
                 </Button>
+
                 <Button
                     variant="outlined"
-                    onClick={fetchUnderwritingApplications}
+                    onClick={fetchUnderwritingApps}
+                    disabled={loading}
                 >
                     Reset
                 </Button>
@@ -132,6 +181,12 @@ const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                 </Typography>
             )}
 
+            {loading && (
+                <Typography style={{ marginBottom: 16 }}>
+                    Loading applications...
+                </Typography>
+            )}
+
             <Table>
                 <TableHead>
                     <TableRow>
@@ -140,38 +195,47 @@ const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                         <TableCell>Email</TableCell>
                         <TableCell>Phone</TableCell>
                         <TableCell>Amount</TableCell>
-                        <TableCell>Income</TableCell>
-                        <TableCell>Expenses</TableCell>
-                        <TableCell>Credit Score</TableCell>
+                        <TableCell>Purpose</TableCell>
                         <TableCell>Status</TableCell>
                     </TableRow>
                 </TableHead>
 
                 <TableBody>
-                    {applications.map(app => (
-                        <TableRow
-                            key={app.applicationNumber}
-                            hover
-                            style={{ cursor: 'pointer' }}
-                            onClick={() =>
-                                onMenuSelect2(
-                                    'UNDERWRITING_APP_REJ',
-                                    app.applicationNumber
-                                )
-                            }
-                        >
-                            <TableCell>{app.applicationNumber}</TableCell>
-                            <TableCell>{app.applicantName}</TableCell>
-                            <TableCell>{app.applicantEmail}</TableCell>
-                            <TableCell>{app.applicantPhone}</TableCell>
-                            <TableCell>{app.amount} {app.currency}</TableCell>
-                            <TableCell>{app.underwriting?.income}</TableCell>
-                            <TableCell>{app.underwriting?.expenses}</TableCell>
-                            <TableCell>{app.underwriting?.creditScore}</TableCell>
-                            <TableCell>{app.underwriting?.status}</TableCell>
-                        </TableRow>
-                    ))}
+                    {applications.length > 0 ? (
+                        applications.map(app => (
+                            <TableRow
+                                key={app.applicationNumber}
+                                hover
+                                style={{ cursor: 'pointer' }}
+                                onClick={() =>
+                                    onMenuSelect2(
+                                        'UNDERWRITING_APP_REJ',
+                                        app.applicationNumber
+                                    )
+                                }
+                            >
+                                <TableCell>{app.applicationNumber}</TableCell>
+                                <TableCell>{app.applicantName}</TableCell>
+                                <TableCell>{app.applicantEmail}</TableCell>
+                                <TableCell>{app.applicantPhone}</TableCell>
+                                <TableCell>{app.amount} {app.currency}</TableCell>
+                                <TableCell>{app.purpose}</TableCell>
+                                <TableCell>{app.underwriting?.status}</TableCell>
+                            </TableRow>
+                        ))
+                    ) : (
+                        !loading && (
+                            <TableRow>
+                                <TableCell colSpan={7} align="center" style={{ padding: '30px' }}>
+                                    <Typography color="textSecondary">
+                                        No underwriting applications found.
+                                    </Typography>
+                                </TableCell>
+                            </TableRow>
+                        )
+                    )}
                 </TableBody>
+
             </Table>
 
         </Paper>

@@ -1,20 +1,3 @@
-// import React from 'react'
-// import { Paper, Typography } from '@material-ui/core'
-
-
-// const ApplicationAppRej: React.FC = () => {
-//     return (
-//         <Paper style={{ padding: 24 }}>
-//             <Typography variant="headline" gutterBottom>
-//                 Application Approve Rejected    
-//             </Typography>
-//         </Paper>    
-//     )
-// }
-
-// export default ApplicationAppRej
-
-
 import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import {
@@ -26,8 +9,7 @@ import {
     TableCell,
     TableBody,
     Button,
-    TextField,
-    Tab
+    TextField
 } from '@material-ui/core'
 
 interface DecisionApplication {
@@ -37,26 +19,12 @@ interface DecisionApplication {
     applicantPhone: string
     amount: number
     currency: string
-    applicationType: string
-    purpose: string
     currentStatus: string
     currentStage: string
-    info: {
-        dob: string
-        panNumber: string
-        employmentType: string
-        monthlyIncome: number
-    }
-    kyc: {
-        idType: string
-        idNumber: string
-        address: string
+    kyc?: {
         status: string
     }
-    underwriting: {
-        income: number
-        expenses: number
-        creditScore: number
+    underwriting?: {
         status: string
     }
 }
@@ -69,21 +37,66 @@ const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
 
     const [applications, setApplications] = useState<DecisionApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
-    const [error, setError] = useState('')
+    const [error, setError] = useState<string | null>(null)
+    const [loading, setLoading] = useState(false)
+
+    /* ==============================
+       CENTRAL ERROR HANDLER
+    ============================== */
+
+    const handleApiError = (err: any) => {
+
+        const apiError = err.response?.data?.error
+
+        if (!apiError) {
+            setError("Unexpected server error")
+            return
+        }
+
+        switch (apiError.code) {
+            case "NOT_FOUND":
+                setError("Application not found")
+                break
+            case "SERVER_ERROR":
+                setError("Server error occurred")
+                break
+            default:
+                setError(apiError.message || "Something went wrong")
+        }
+    }
+
+    /* ==============================
+       FETCH DECISION APPLICATIONS
+    ============================== */
 
     const fetchDecisionApplications = async () => {
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get('/api/admin/decision-applications')
-            setApplications(res.data)
-            setError('')
+
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Failed to load applications")
+                return
+            }
+
+            setApplications(res.data.data)
+
         } catch (err) {
-            setError('Failed to load Decision applications')
+            handleApiError(err)
+        } finally {
+            setLoading(false)
         }
     }
 
     useEffect(() => {
         fetchDecisionApplications()
     }, [])
+
+    /* ==============================
+       SEARCH BY APPLICATION NUMBER
+    ============================== */
 
     const handleSearch = async () => {
 
@@ -93,52 +106,72 @@ const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
         }
 
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get(
                 `/api/application/${searchValue.trim()}`
             )
 
-            // Only show if it's in Decision stage
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Search failed")
+                setApplications([])
+                return
+            }
+
+            const app = res.data.data
+
             if (
-                res.data.currentStage === 'DECISION' &&
-                res.data.underwriting?.status === 'APPROVED'
+                app.currentStage === 'DECISION' &&
+                app.underwriting?.status === 'APPROVED'
             ) {
-                setApplications([res.data])
-                setError('')
+                setApplications([app])
             } else {
                 setApplications([])
-                setError('Application is not in Decision stage or not approved')
+                setError("Application is not in DECISION stage or underwriting not approved")
             }
 
         } catch (err) {
+            handleApiError(err)
             setApplications([])
-            setError('Application not found')
+        } finally {
+            setLoading(false)
         }
     }
+
+    /* ==============================
+       RENDER
+    ============================== */
 
     return (
         <Paper style={{ padding: 24, width: '100%', overflowX: 'auto' }}>
 
             <Typography variant="title" gutterBottom>
-            Application Decision
+                Application Decision
             </Typography>
 
-            {/* 🔍 Search Bar */}
+            {/* SEARCH BAR */}
             <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
                 <TextField
                     label="Application Number"
                     value={searchValue}
                     onChange={(e) => setSearchValue(e.target.value)}
+                    disabled={loading}
                 />
+
                 <Button
                     variant="contained"
                     color="primary"
                     onClick={handleSearch}
+                    disabled={loading}
                 >
-                    Search
+                    {loading ? "Searching..." : "Search"}
                 </Button>
+
                 <Button
                     variant="outlined"
                     onClick={fetchDecisionApplications}
+                    disabled={loading}
                 >
                     Reset
                 </Button>
@@ -147,6 +180,12 @@ const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
             {error && (
                 <Typography color="error" style={{ marginBottom: 16 }}>
                     {error}
+                </Typography>
+            )}
+
+            {loading && (
+                <Typography style={{ marginBottom: 16 }}>
+                    Loading applications...
                 </Typography>
             )}
 
@@ -164,28 +203,41 @@ const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
                 </TableHead>
 
                 <TableBody>
-                    {applications.map(app => (
-                        <TableRow
-                            key={app.applicationNumber}
-                            hover
-                            style={{ cursor: 'pointer' }}
-                            onClick={() =>
-                                onMenuSelect2(
-                                    'DECISION_DETAIL',
-                                    app.applicationNumber
-                                )
-                            }
-                        >
-                            <TableCell>{app.applicationNumber}</TableCell>
-                            <TableCell>{app.applicantName}</TableCell>
-                            <TableCell>{app.applicantEmail}</TableCell>
-                            <TableCell>{app.applicantPhone}</TableCell>
-                            <TableCell>{app.amount} {app.currency}</TableCell>
-                            <TableCell>{app.kyc.status}</TableCell>
-                            <TableCell>{app.underwriting.status}</TableCell>
-                        </TableRow>
-                    ))}
+                    {applications.length > 0 ? (
+                        applications.map(app => (
+                            <TableRow
+                                key={app.applicationNumber}
+                                hover
+                                style={{ cursor: 'pointer' }}
+                                onClick={() =>
+                                    onMenuSelect2(
+                                        'DECISION_DETAIL',
+                                        app.applicationNumber
+                                    )
+                                }
+                            >
+                                <TableCell>{app.applicationNumber}</TableCell>
+                                <TableCell>{app.applicantName}</TableCell>
+                                <TableCell>{app.applicantEmail}</TableCell>
+                                <TableCell>{app.applicantPhone}</TableCell>
+                                <TableCell>{app.amount} {app.currency}</TableCell>
+                                <TableCell>{app.kyc?.status}</TableCell>
+                                <TableCell>{app.underwriting?.status}</TableCell>
+                            </TableRow>
+                        ))
+                    ) : (
+                        !loading && (
+                            <TableRow>
+                                <TableCell colSpan={7} align="center" style={{ padding: '30px' }}>
+                                    <Typography color="textSecondary">
+                                        No applications available for decision.
+                                    </Typography>
+                                </TableCell>
+                            </TableRow>
+                        )
+                    )}
                 </TableBody>
+
             </Table>
 
         </Paper>

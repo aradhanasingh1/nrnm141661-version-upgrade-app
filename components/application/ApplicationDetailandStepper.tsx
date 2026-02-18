@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import {
@@ -16,18 +17,17 @@ import {
   InputLabel,
   MenuItem,
   Select,
-  TextField,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
-  ExpansionPanel,
-  ExpansionPanelDetails,
-  ExpansionPanelSummary
+  TextField
 } from '@material-ui/core'
 
-import ExpandMoreIcon from '@material-ui/icons/ExpandMore'
+import { Snackbar, CircularProgress } from '@material-ui/core'
+
 
 import EmpolymentTypes from '../../server/types/EmploymentTypes'
+import IdType from '../../server/types/IdType'
+import e from 'express'
+
+
 
 const steps = ['Info', 'KYC', 'UNDERWRITING', 'DECISION']
 
@@ -46,46 +46,109 @@ interface Props {
   onMenuSelect: (viewName: string) => void
 }
 
-const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicationNumber }) => {
+const ApplicationDetailandStepper: React.FC<Props> = ({
+  applicationNumber,
+  onMenuSelect
+}) => {
+
+  const [snackbarOpen, setSnackbarOpen] = useState(false)
+  const [snackbarMessage, setSnackbarMessage] = useState('')
+  const [uiLoading, setUiLoading] = useState(false)
+
 
   const [application, setApplication] = useState<any>(null)
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
 
-  console.log('Current application state', application)
-
-  const [infoForm, setInfoForm] = useState<any>({
+  const [infoForm, setInfoForm] = useState({
     dob: '',
     panNumber: '',
     employmentType: '',
     monthlyIncome: ''
   })
 
-  const [kycForm, setKycForm] = useState<any>({
+  const [kycForm, setKycForm] = useState({
     idType: '',
     idNumber: '',
     address: ''
   })
 
-  const [kycResult, setKycResult] = useState('VERIFIED')
-  const [underwritingForm, setUnderwritingForm] = useState<any>({
+  const [underwritingForm, setUnderwritingForm] = useState({
     income: '',
     expenses: '',
     creditScore: ''
   })
 
-  const [loading, setLoading] = useState(false)
+  /* ==============================
+     CENTRAL ERROR HANDLER
+  ============================== */
 
+  const handleApiError = (err: any) => {
+    const apiError = err.response?.data?.error
 
-  const [message, setMessage] = useState('')
+    if (!apiError) {
+      setMessage("Unexpected server error")
+      return
+    }
+
+    switch (apiError.code) {
+      case "VALIDATION_ERROR":
+        setMessage(`Validation Error: ${apiError.message}`)
+        break
+      case "STAGE_MISMATCH":
+        setMessage("Action not allowed at current stage.")
+        break
+      case "NOT_FOUND":
+        setMessage("Application not found.")
+        break
+      case "INVALID_STATE":
+        setMessage("This action has already been processed.")
+        break
+      default:
+        setMessage(apiError.message || "Something went wrong")
+    }
+  }
+
+  /* ==============================
+     LOAD APPLICATION
+  ============================== */
 
   useEffect(() => {
-    axios
-      .get(`/api/application/${applicationNumber}`)
-      .then(res => setApplication(res.data))
+    const loadApplication = async () => {
+      try {
+        const res = await axios.get(`/api/application/${applicationNumber}`)
+
+        if (!res.data.success) {
+          setMessage(res.data.error?.message || "Failed to load")
+          return
+        }
+
+        setApplication(res.data.data)
+
+      } catch (err) {
+        handleApiError(err)
+      }
+    }
+
+    loadApplication()
   }, [applicationNumber])
+
+  /* ==============================
+     INFO SUBMIT
+  ============================== */
 
   const handleInfoSubmit = async () => {
 
+    if (!infoForm.dob) return setMessage("Date of birth required")
+    if (!infoForm.panNumber) return setMessage("PAN required")
+    if (!infoForm.employmentType) return setMessage("Employment type required")
+    if (!infoForm.monthlyIncome || Number(infoForm.monthlyIncome) <= 0)
+      return setMessage("Monthly income must be greater than 0")
+
     try {
+      setLoading(true)
+      setMessage(null)
+
       const res = await axios.put(
         `/api/application/${applicationNumber}/info`,
         {
@@ -96,58 +159,73 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
         }
       )
 
-      setApplication(res.data)
-      setMessage('Info submitted successfully')
-      res.status === 200 && alert(res.data.message)
-
-    } catch (err: any) {
-      if (err.response && err.response.status === 400) {
-        alert(`Validation error: ${err.response.data.message}`)
+      if (!res.data.success) {
+        setMessage(res.data.error?.message || "Submission failed")
         return
       }
 
-      if (err.response && err.response.status === 409) {
-        alert(err.response.data.message)
-        return
-      }
+      setApplication(res.data.data)
+      setMessage(res.data.message)
 
-      console.error('Create application failed', err)
-      alert('Something went wrong. Please try again.')
+    } catch (err) {
+      handleApiError(err)
+    } finally {
+      setLoading(false)
     }
   }
 
+  /* ==============================
+     KYC SUBMIT
+  ============================== */
+
   const handleSubmitKyc = async () => {
 
+    if (!kycForm.idType) return setMessage("ID Type required")
+    if (!kycForm.idNumber) return setMessage("ID Number required")
+    if (!kycForm.address) return setMessage("Address required")
+
     try {
+      setLoading(true)
+      setMessage(null)
+
       const res = await axios.put(
         `/api/application/${application.applicationNumber}/kyc/submit`,
         kycForm
       )
-      setApplication(res.data)
-      setMessage('KYC submitted successfully')
-      res.status === 200 && alert(res.data.message)
+
+      if (!res.data.success) {
+        setMessage(res.data.error?.message || "KYC failed")
+        return
+      }
+
+      setApplication(res.data.data)
+      setMessage(res.data.message)
 
     } catch (err) {
-      if (err.response && err.response.status === 400) {
-        alert(`Validation error: ${err.response.data.message}`)
-        return
-      }
-
-      if (err.response && err.response.status === 409) {
-        alert(err.response.data.message)
-        return
-      }
-
-      console.error('Create application failed', err)
-      alert('Something went wrong. Please try again.')
+      handleApiError(err)
+    } finally {
+      setLoading(false)
     }
   }
 
+  /* ==============================
+     UNDERWRITING
+  ============================== */
 
   const handleStartUnderwriting = async () => {
 
+    if (!underwritingForm.income || Number(underwritingForm.income) <= 0)
+      return setMessage("Income must be greater than 0")
+
+    if (!underwritingForm.expenses || Number(underwritingForm.expenses) < 0)
+      return setMessage("Expenses cannot be negative")
+
+    if (!underwritingForm.creditScore || Number(underwritingForm.creditScore) < 300)
+      return setMessage("Invalid credit score")
+
     try {
       setLoading(true)
+      setMessage(null)
 
       const res = await axios.put(
         `/api/application/${application.applicationNumber}/underwriting/start`,
@@ -158,29 +236,49 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
         }
       )
 
-      setApplication(res.data)
-      alert(res.data.message)
-
-    } catch (err: any) {
-
-      if (err.response && err.response.status === 400) {
-        alert(err.response.data.message)
+      if (!res.data.success) {
+        setMessage(res.data.error?.message || "Underwriting failed")
         return
       }
 
-      alert('Failed to start underwriting')
+      setApplication(res.data.data)
+      setMessage(res.data.message)
 
+    } catch (err) {
+      handleApiError(err)
     } finally {
       setLoading(false)
     }
   }
 
+  const handleStepClick = (index: number) => {
+
+    if (index > activeStep) {
+      // Future step clicked → block
+      setUiLoading(true)
+
+      setTimeout(() => {
+        setUiLoading(false)
+        setSnackbarMessage("Stage mismatch: You cannot jump to future stages.")
+        setSnackbarOpen(true)
+      }, 800)
+
+      return
+    }
+
+    // Allow backward navigation if needed
+  }
+
+
+  /* ==============================
+     RENDER
+  ============================== */
+
   if (!application) {
-    return <Typography>Loading application details...</Typography>
+    return <Typography>Loading application...</Typography>
   }
 
   const activeStep = stageToStepIndex(application.currentStage)
-
   const DataRow = ({ label, value }: { label: string; value: any }) => (
     <Grid item xs={12} sm={6} style={{ marginBottom: 8 }}>
       <Typography variant="caption" color="textSecondary">
@@ -194,42 +292,86 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
 
   return (
     <div style={{ paddingBottom: 40 }}>
-      <Button
-        variant="outlined"
-        style={{ marginLeft: 16 }}
-        onClick={function () {
-          onMenuSelect('VIEW_APP')
-        }}
-      >
-        Back
-      </Button>
+
+      <Grid container alignItems="center">
+        <Grid item>
+          <Button
+            variant="outlined"
+            onClick={() => onMenuSelect('VIEW_APP')}
+          >
+            Back
+          </Button>
+        </Grid>
+
+        <Grid item xs />
+
+        <Grid item>
+          <Button
+            variant="outlined"
+            onClick={() => onMenuSelect('AUDIT_TRAIL')}
+          >
+            Audit Trail
+          </Button>
+        </Grid>
+      </Grid>
+
+
+
+      {message && (
+        <Typography
+          style={{
+            marginTop: 16,
+            color: message.toLowerCase().includes("error") ? "red" : "green"
+          }}
+        >
+          {message}
+        </Typography>
+      )}
+
       <Card style={{ marginTop: 24 }}>
         <CardContent>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <Typography variant="title">
-              Application #{application.applicationNumber}
-            </Typography>
-            <div>
-              <Chip label={`Stage: ${application.currentStage}`} color="primary" />
-              <Chip
-                label={`Status: ${application.currentStatus}`}
-                color="secondary"
-                style={{ marginLeft: 8 }}
-              />
-            </div>
-          </div>
+          <Typography variant="title">
+            Application #{application.applicationNumber}
+          </Typography>
+
+          <Chip
+            label={`Stage: ${application.currentStage}`}
+            color="primary"
+            style={{ marginTop: 8 }}
+          />
+
+          <Chip
+            label={`Status: ${application.currentStatus}`}
+            color="secondary"
+            style={{ marginLeft: 8, marginTop: 8 }}
+          />
         </CardContent>
       </Card>
 
       <Paper style={{ marginTop: 24, padding: 16 }}>
         <Stepper activeStep={activeStep}>
-          {steps.map(step => (
+          {steps.map((step, index) => (
             <Step key={step}>
-              <StepLabel>{step}</StepLabel>
+              <StepLabel
+                onClick={() => handleStepClick(index)}
+                style={{
+                  cursor: 'pointer',
+                  opacity: index > activeStep ? 0.5 : 1
+                }}
+              >
+                {step}
+              </StepLabel>
             </Step>
           ))}
         </Stepper>
+
+        {uiLoading && (
+          <div style={{ textAlign: 'center', marginTop: 16 }}>
+            <CircularProgress size={24} />
+          </div>
+        )}
       </Paper>
+
 
       <Paper style={{ marginTop: 24, padding: 24 }}>
         <Typography variant="headline" gutterBottom>
@@ -246,114 +388,71 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
           <DataRow label="Requested Amount" value={`${application.currency} ${application.amount} `} />
           <DataRow label="Purpose" value={application.purpose} />
         </Grid>
-
-        {application.currentStage === 'INFO' && (
-          <div style={{ marginTop: 30 }}>
-
-            <Divider style={{ marginBottom: 20 }} />
-
-            <Typography variant="headline">
-              Info
-            </Typography>
-
-            <Grid container spacing={8} style={{ marginTop: 10 }}>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  label="Date of Birth"
-                  type="date"
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  onChange={function (e) {
-                    setInfoForm(
-                      Object.assign({}, infoForm, {
-                        dob: e.target.value
-                      })
-                    )
-                  }}
-                />
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  label="PAN Number"
-                  fullWidth
-                  onChange={function (e) {
-                    setInfoForm(
-                      Object.assign({}, infoForm, {
-                        panNumber: e.target.value
-                      })
-                    )
-                  }}
-                />
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <FormControl fullWidth>
-                  <InputLabel>Employment Type</InputLabel>
-                  <Select
-                    value={infoForm.employmentType}
-                    onChange={function (e) {
-                      setInfoForm(
-                        Object.assign({}, infoForm, {
-                          employmentType: e.target.value
-                        })
-                      )
-                    }}
-                  >
-                    <MenuItem value={EmpolymentTypes.SALARIED}>Salaried</MenuItem>
-                    <MenuItem value={EmpolymentTypes.SELF_EMPLOYED}>Self Employed</MenuItem>
-                    <MenuItem value={EmpolymentTypes.BUSINESS_OWNER}>Business Owner</MenuItem>
-                    <MenuItem value={EmpolymentTypes.FREELANCER}>Freelancer</MenuItem>
-                    <MenuItem value={EmpolymentTypes.STUDENT}>Student</MenuItem>
-                    <MenuItem value={EmpolymentTypes.RETIRED}>Retired</MenuItem>
-                    <MenuItem value={EmpolymentTypes.UNEMPLOYED}>Unemployed</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  label="Monthly Income"
-                  type="number"
-                  fullWidth
-                  onChange={function (e) {
-                    setInfoForm(
-                      Object.assign({}, infoForm, {
-                        monthlyIncome: e.target.value
-                      })
-                    )
-                  }}
-                />
-              </Grid>
-
-            </Grid>
-
-            {message && (
-              <Typography
-                style={{
-                  marginTop: 16,
-                  color: message.indexOf('successfully') !== -1 ? 'green' : 'red'
-                }}
-              >
-                {message}
-              </Typography>
-            )}
-
-            <Button
-              variant="contained"
-              color="primary"
-              style={{ marginTop: 20 }}
-              onClick={handleInfoSubmit}
-            >
-              Submit Info
-            </Button>
-
-          </div>
-        )}
-
       </Paper>
 
+      {/* ================= INFO STAGE ================= */}
+
+      {application.currentStage === 'INFO' && (
+        <Paper style={{ marginTop: 24, padding: 24 }}>
+
+          <Typography variant="headline">Info</Typography>
+
+          <TextField
+            label="Date of Birth"
+            type="date"
+            fullWidth
+            InputLabelProps={{ shrink: true }}
+            onChange={(e) => {
+              setInfoForm(Object.assign({}, infoForm, {
+                dob: e.target.value
+              }));
+            }}
+          />
+
+
+          <TextField
+            label="PAN"
+            fullWidth
+            onChange={e => setInfoForm(Object.assign({}, infoForm, {
+              panNumber: e.target.value
+            }))}
+
+          />
+
+          <FormControl fullWidth>
+            <InputLabel>Employment Type</InputLabel>
+            <Select
+              value={infoForm.employmentType}
+              onChange={e => setInfoForm(Object.assign({}, infoForm, { employmentType: e.target.value }))}
+            >
+              <MenuItem value={EmpolymentTypes.SALARIED}>Salaried</MenuItem>
+              <MenuItem value={EmpolymentTypes.SELF_EMPLOYED}>Self Employed</MenuItem>
+            </Select>
+          </FormControl>
+
+          <TextField
+            label="Monthly Income"
+            type="number"
+            fullWidth={true}
+            onChange={e => setInfoForm(Object.assign({}, infoForm, {
+              monthlyIncome: e.target.value
+            }))}
+          />
+
+          <Button
+            variant="contained"
+            color="primary"
+            style={{ marginTop: 16 }}
+            onClick={handleInfoSubmit}
+            disabled={loading}
+          >
+            Submit Info
+          </Button>
+
+        </Paper>
+      )}
+
+      {/* show info */}
       {application.info && application.currentStage !== 'INFO' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
 
@@ -391,78 +490,62 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
         </Paper>
       )}
 
+      {/* ================= KYC ================= */}
+
       {application.currentStage === 'KYC' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
-          <Typography variant="headline" gutterBottom>
-            KYC Information
-          </Typography>
 
-          <Divider style={{ marginBottom: 20 }} />
+          <Typography variant="headline">KYC</Typography>
 
-          <Grid container spacing={24}>
+          <FormControl fullWidth>
+            <InputLabel>ID Type</InputLabel>
+            <Select
+              value={kycForm.idType}
+              onChange={e =>
+                setKycForm(
+                  Object.assign({}, kycForm, {
+                    idType: e.target.value as IdType
+                  })
+                )
+              }
 
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth>
-                <InputLabel>ID Type</InputLabel>
-                <Select
-                  value={kycForm.idType}
-                  onChange={function (e) {
-                    setKycForm(
-                      Object.assign({}, kycForm, {
-                        idType: e.target.value
-                      })
-                    )
-                  }}
-                >
-                  <MenuItem value="AADHAR">Aadhar</MenuItem>
-                  <MenuItem value="PAN">PAN</MenuItem>
-                  <MenuItem value="PASSPORT">Passport</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
+            >
+              <MenuItem value={IdType.AADHAR}>Aadhar</MenuItem>
+              <MenuItem value={IdType.PAN}>PAN</MenuItem>
+              <MenuItem value={IdType.PASSPORT}>Passport</MenuItem>
+            </Select>
+          </FormControl>
 
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="ID Number"
-                fullWidth
-                onChange={function (e) {
-                  setKycForm(
-                    Object.assign({}, kycForm, {
-                      idNumber: e.target.value
-                    })
-                  )
-                }}
-              />
-            </Grid>
 
-            <Grid item xs={12}>
-              <TextField
-                label="Address"
-                fullWidth
-                multiline
-                rows={3}
-                onChange={function (e) {
-                  setKycForm(
-                    Object.assign({}, kycForm, {
-                      address: e.target.value
-                    })
-                  )
-                }}
-              />
-            </Grid>
+          <TextField
+            label="ID Number"
+            fullWidth
+            onChange={e => setKycForm(Object.assign({}, kycForm, { idNumber: e.target.value }))}
+          />
 
-          </Grid>
+          <TextField
+            label="Address"
+            fullWidth={true}
+            onChange={e => setKycForm(Object.assign({}, kycForm, {
+              address: e.target.value
+            }))}
+          />
 
           <Button
             variant="contained"
             color="primary"
-            style={{ marginTop: 20 }}
+            style={{ marginTop: 16 }}
             onClick={handleSubmitKyc}
+            disabled={loading}
           >
             Submit KYC
           </Button>
+
         </Paper>
       )}
+
+
+      {/*show kyc */}
 
       {application.kyc && application.currentStage !== 'KYC' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
@@ -555,97 +638,52 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
         </Paper>
       )}
 
-      {/* // underwriting form Inputs */}
-      {application.currentStage === 'UNDERWRITING' &&
-        application.underwriting?.status !== 'APPROVED' && (
+      {/* ================= UNDERWRITING ================= */}
 
-          <Paper style={{ marginTop: 24, padding: 24 }}>
+      {application.currentStage === 'UNDERWRITING' && (
+        <Paper style={{ marginTop: 24, padding: 24 }}>
 
-            <Typography variant="headline" gutterBottom>
-              Underwriting
-            </Typography>
+          <Typography variant="headline">Underwriting</Typography>
 
-            <ExpansionPanel>
+          <TextField
+            label="Income"
+            type="number"
+            fullWidth={true}
+            onChange={e => setUnderwritingForm(Object.assign({}, underwritingForm, {
+              income: e.target.value
+            }))}
+          />
 
-              <ExpansionPanelSummary expandIcon={<ExpandMoreIcon />}>
-                <Typography>Underwriting Inputs</Typography>
-              </ExpansionPanelSummary>
+          <TextField
+            label="Expenses"
+            type="number"
+            fullWidth={true}
+            onChange={e => setUnderwritingForm(Object.assign({}, underwritingForm, {
+              expenses: e.target.value
+            }))}
+          />
 
-              <ExpansionPanelDetails>
+          <TextField
+            label="Credit Score"
+            type="number"
+            fullWidth={true}
+            onChange={e => setUnderwritingForm(Object.assign({}, underwritingForm, { creditScore: e.target.value }))}
+          />
 
-                <Grid container spacing={16}>
+          <Button
+            variant="contained"
+            color="primary"
+            style={{ marginTop: 16 }}
+            onClick={handleStartUnderwriting}
+            disabled={loading}
+          >
+            Start Underwriting
+          </Button>
 
-                  <Grid item xs={12} sm={4}>
-                    <TextField
-                      label="Monthly Income"
-                      type="number"
-                      fullWidth
-                      value={underwritingForm.income}
-                      onChange={function (e) {
-                        setUnderwritingForm(
-                          Object.assign({}, underwritingForm, {
-                            income: e.target.value
-                          })
-                        )
-                      }}
-                    />
-                  </Grid>
+        </Paper>
+      )}
 
-                  <Grid item xs={12} sm={4}>
-                    <TextField
-                      label="Monthly Expenses"
-                      type="number"
-                      fullWidth
-                      value={underwritingForm.expenses}
-                      onChange={function (e) {
-                        setUnderwritingForm(
-                          Object.assign({}, underwritingForm, {
-                            expenses: e.target.value
-                          })
-                        )
-                      }}
-
-                    />
-                  </Grid>
-
-                  <Grid item xs={12} sm={4}>
-                    <TextField
-                      label="Credit Score"
-                      type="number"
-                      fullWidth
-                      value={underwritingForm.creditScore}
-                      onChange={function (e) {
-                        setUnderwritingForm(
-                          Object.assign({}, underwritingForm, {
-                            creditScore: e.target.value
-                          })
-                        )
-                      }}
-
-                    />
-                  </Grid>
-
-                </Grid>
-
-              </ExpansionPanelDetails>
-
-            </ExpansionPanel>
-
-            <Button
-              variant="contained"
-              color="primary"
-              style={{ marginTop: 20 }}
-              onClick={handleStartUnderwriting}
-              disabled={loading}
-            >
-              Start Underwriting
-            </Button>
-
-          </Paper>
-        )}
-
-
-
+      {/*show underwriting */}
       {application.underwriting &&
         application.currentStage !== 'UNDERWRITING' &&
         application.underwriting.status !== 'REJECTED' && (
@@ -717,6 +755,7 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
 
           </Paper>
         )}
+      {/*show final decision*/}
 
       {application.currentStage === 'COMPLETED' && (
         <Paper style={{ marginTop: 24, padding: 24 }}>
@@ -738,7 +777,17 @@ const ApplicationDetailandStepper: React.FC<Props> = ({ onMenuSelect, applicatio
         </Paper>
       )}
 
-
+      <Snackbar
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        open={snackbarOpen}
+        autoHideDuration={3000}
+        onClose={() => setSnackbarOpen(false)}
+        message={
+          <Typography style={{ color: 'white' }}>
+            {snackbarMessage}
+          </Typography>
+        }
+      />
 
     </div>
   )

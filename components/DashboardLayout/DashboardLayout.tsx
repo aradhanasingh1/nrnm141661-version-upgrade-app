@@ -21,6 +21,10 @@ import UnderwritingApplications from '../Admin/UnderwritingApplications'
 import UnderwritingComplete from '../Admin/UnderwritingComplete'
 import ApplicationDecision from '../Admin/ApplicationDecision'
 import ApplicationAppRej from '../Admin/ApplicationAppRej'
+import AuditTrail from '../application/AuditTrail'
+
+console.log('underwriting --------->', UnderwritingApplications);
+
 
 interface Props {
   children: React.ReactNode;
@@ -35,6 +39,7 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
   const drawerWidth = 240;
 
   const onMenuSelect = (viewName: string) => {
+    console.log("Menu selected:", viewName);
     setCurrentView(viewName)
   }
 
@@ -48,29 +53,36 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
   }
 
   const renderContent = () => {
+    // If currentView is empty string (default), show the dashboard children
+    if (currentView === '') {
+      return children;
+    }
+
     switch (currentView) {
       case 'CREATE_APP':
-        return <CreateApplication onMenuSelect={onMenuSelect} /> // Pass it here
+        return <CreateApplication onMenuSelect={onMenuSelect} />;
       case 'VIEW_APP':
-        return <ViewApplications onMenuSelect={onMenuSelect} onMenuSelect2={onMenuSelect2} />   // Pass it here
+        return <ViewApplications onMenuSelect={onMenuSelect} onMenuSelect2={onMenuSelect2} />;
       case 'USER_MGMT':
-        return <UserManagement onMenuSelect={onMenuSelect} /> // Pass it here
+        return <UserManagement onMenuSelect={onMenuSelect} />;
       case 'KYC_APPLICATIONS':
-        return <KYCApplications onMenuSelect2={onMenuSelect2} /> // Pass it here
+        return <KYCApplications onMenuSelect2={onMenuSelect2} />;
       case 'APP_DETAIL':
-        return <ApplicationDetailandStepper onMenuSelect={onMenuSelect} applicationNumber={applicationNumber!} /> // Pass the application number here
+        return <ApplicationDetailandStepper onMenuSelect={onMenuSelect} applicationNumber={applicationNumber!} />;
       case 'KYC_APP_REJ':
-        return <KycComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
-      case 'UNDERWRITING':// Pass the application number here
-        return <UnderwritingApplications onMenuSelect2={onMenuSelect2} />
+        return <KycComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
+      case 'UNDERWRITING':
+        return <UnderwritingApplications onMenuSelect2={onMenuSelect2} />;
       case 'UNDERWRITING_APP_REJ':
-        return <UnderwritingComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
+        return <UnderwritingComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
       case 'APPLICATION_DECISION':
-        return <ApplicationDecision onMenuSelect2={onMenuSelect2} />
+        return <ApplicationDecision onMenuSelect2={onMenuSelect2} />;
       case 'DECISION_DETAIL':
-        return <ApplicationAppRej applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />
+        return <ApplicationAppRej applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
+      case 'AUDIT_TRAIL':
+        return <AuditTrail applicationNumber={applicationNumber} onMenuSelect={onMenuSelect} />
       default:
-        return children
+        return children;
     }
   }
 

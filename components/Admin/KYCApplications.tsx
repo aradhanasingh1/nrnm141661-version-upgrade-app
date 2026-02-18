@@ -23,13 +23,7 @@ interface KycApplication {
     purpose: string
     currentStatus: string
     currentStage: string
-    info: {
-        dob: string
-        panNumber: string
-        employmentType: string
-        monthlyIncome: number
-    }
-    kyc: {
+    kyc?: {
         idType: string
         idNumber: string
         address: string
@@ -45,21 +39,66 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
 
     const [applications, setApplications] = useState<KycApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
-    const [error, setError] = useState('')
+    const [error, setError] = useState<string | null>(null)
+    const [loading, setLoading] = useState(false)
+
+    /* ==============================
+       CENTRAL ERROR HANDLER
+    ============================== */
+
+    const handleApiError = (err: any) => {
+
+        const apiError = err.response?.data?.error
+
+        if (!apiError) {
+            setError("Unexpected server error")
+            return
+        }
+
+        switch (apiError.code) {
+            case "NOT_FOUND":
+                setError("Application not found")
+                break
+            case "SERVER_ERROR":
+                setError("Server error occurred")
+                break
+            default:
+                setError(apiError.message || "Something went wrong")
+        }
+    }
+
+    /* ==============================
+       FETCH KYC APPLICATIONS
+    ============================== */
 
     const fetchKycApplications = async () => {
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get('/api/admin/kyc-applications')
-            setApplications(res.data)
-            setError('')
+
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Failed to load applications")
+                return
+            }
+
+            setApplications(res.data.data)
+
         } catch (err) {
-            setError('Failed to load KYC applications')
+            handleApiError(err)
+        } finally {
+            setLoading(false)
         }
     }
 
     useEffect(() => {
         fetchKycApplications()
     }, [])
+
+    /* ==============================
+       SEARCH BY APPLICATION NUMBER
+    ============================== */
 
     const handleSearch = async () => {
 
@@ -69,27 +108,42 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
         }
 
         try {
+            setLoading(true)
+            setError(null)
+
             const res = await axios.get(
                 `/api/application/${searchValue.trim()}`
             )
 
-            // Only show if it's in KYC stage
+            if (!res.data.success) {
+                setError(res.data.error?.message || "Search failed")
+                setApplications([])
+                return
+            }
+
+            const app = res.data.data
+
             if (
-                res.data.currentStage === 'KYC' &&
-                res.data.kyc?.status === 'SUBMITTED'
+                app.currentStage === 'KYC' &&
+                app.kyc?.status === 'SUBMITTED'
             ) {
-                setApplications([res.data])
-                setError('')
+                setApplications([app])
             } else {
                 setApplications([])
-                setError('Application is not in KYC submitted stage')
+                setError("Application is not in KYC SUBMITTED stage")
             }
 
         } catch (err) {
+            handleApiError(err)
             setApplications([])
-            setError('Application not found')
+        } finally {
+            setLoading(false)
         }
     }
+
+    /* ==============================
+       RENDER
+    ============================== */
 
     return (
         <Paper style={{ padding: 24, width: '100%', overflowX: 'auto' }}>
@@ -98,23 +152,28 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                 KYC Applications
             </Typography>
 
-            {/* 🔍 Search Bar */}
+            {/* SEARCH BAR */}
             <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
                 <TextField
                     label="Application Number"
                     value={searchValue}
                     onChange={(e) => setSearchValue(e.target.value)}
+                    disabled={loading}
                 />
+
                 <Button
                     variant="contained"
                     color="primary"
                     onClick={handleSearch}
+                    disabled={loading}
                 >
-                    Search
+                    {loading ? "Searching..." : "Search"}
                 </Button>
+
                 <Button
                     variant="outlined"
                     onClick={fetchKycApplications}
+                    disabled={loading}
                 >
                     Reset
                 </Button>
@@ -123,6 +182,12 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
             {error && (
                 <Typography color="error" style={{ marginBottom: 16 }}>
                     {error}
+                </Typography>
+            )}
+
+            {loading && (
+                <Typography style={{ marginBottom: 16 }}>
+                    Loading applications...
                 </Typography>
             )}
 
@@ -142,30 +207,43 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                 </TableHead>
 
                 <TableBody>
-                    {applications.map(app => (
-                        <TableRow
-                            key={app.applicationNumber}
-                            hover
-                            style={{ cursor: 'pointer' }}
-                            onClick={() =>
-                                onMenuSelect2(
-                                    'KYC_APP_REJ',
-                                    app.applicationNumber
-                                )
-                            }
-                        >
-                            <TableCell>{app.applicationNumber}</TableCell>
-                            <TableCell>{app.applicantName}</TableCell>
-                            <TableCell>{app.applicantEmail}</TableCell>
-                            <TableCell>{app.applicantPhone}</TableCell>
-                            <TableCell>{app.amount} {app.currency}</TableCell>
-                            <TableCell>{app.kyc?.idType}</TableCell>
-                            <TableCell>{app.kyc?.idNumber}</TableCell>
-                            <TableCell>{app.kyc?.address}</TableCell>
-                            <TableCell>{app.kyc?.status}</TableCell>
-                        </TableRow>
-                    ))}
+                    {applications.length > 0 ? (
+                        applications.map(app => (
+                            <TableRow
+                                key={app.applicationNumber}
+                                hover
+                                style={{ cursor: 'pointer' }}
+                                onClick={() =>
+                                    onMenuSelect2(
+                                        'KYC_APP_REJ',
+                                        app.applicationNumber
+                                    )
+                                }
+                            >
+                                <TableCell>{app.applicationNumber}</TableCell>
+                                <TableCell>{app.applicantName}</TableCell>
+                                <TableCell>{app.applicantEmail}</TableCell>
+                                <TableCell>{app.applicantPhone}</TableCell>
+                                <TableCell>{app.amount} {app.currency}</TableCell>
+                                <TableCell>{app.kyc?.idType}</TableCell>
+                                <TableCell>{app.kyc?.idNumber}</TableCell>
+                                <TableCell>{app.kyc?.address}</TableCell>
+                                <TableCell>{app.kyc?.status}</TableCell>
+                            </TableRow>
+                        ))
+                    ) : (
+                        !loading && (
+                            <TableRow>
+                                <TableCell colSpan={9} align="center" style={{ padding: '30px' }}>
+                                    <Typography color="textSecondary">
+                                        No KYC applications found.
+                                    </Typography>
+                                </TableCell>
+                            </TableRow>
+                        )
+                    )}
                 </TableBody>
+
             </Table>
 
         </Paper>

@@ -12,24 +12,37 @@ import {
     MenuItem
 } from '@material-ui/core'
 
-// 1. Define the Props interface to accept the navigation function
 interface Props {
     onMenuSelect: (view: string) => void;
 }
 
 const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
+
     const [name, setName] = useState('')
     const [amount, setAmount] = useState('')
     const [applicantEmail, setApplicantEmail] = useState('')
     const [applicantPhone, setApplicantPhone] = useState('')
     const [applicationType, setApplicationType] = useState<ApplicationType>(
         ApplicationType.PERSONAL
-    );
-    const [purpose, setPurpose] = useState<PurposeType>(PurposeType.HOME_RENOVATION);
-    const [purposeDescription, setPurposeDescription] = useState('');
-    const [currency, setCurrency] = useState<CurrencyType>(CurrencyType.INR);
+    )
+    const [purpose, setPurpose] = useState<PurposeType>(PurposeType.HOME_RENOVATION)
+    const [purposeDescription, setPurposeDescription] = useState('')
+    const [currency, setCurrency] = useState<CurrencyType>(CurrencyType.INR)
+
+    const [loading, setLoading] = useState(false)
+    const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
     const submit = async () => {
+
+        // ✅ Basic Frontend Validation
+        if (!name.trim()) return setErrorMessage("Applicant name is required")
+        if (!applicantEmail.trim()) return setErrorMessage("Email is required")
+        if (!applicantPhone.trim()) return setErrorMessage("Phone is required")
+        if (!amount || Number(amount) <= 0) return setErrorMessage("Amount must be greater than 0")
+
+        setErrorMessage(null)
+        setLoading(true)
+
         try {
             const response = await axios.post('/api/application/create', {
                 applicantName: name,
@@ -42,38 +55,73 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                 purposeDescription
             })
 
+            // ✅ Because backend wraps inside successResponse
+            if (!response.data.success) {
+                setErrorMessage(response.data.error?.message || "Unexpected error")
+                return
+            }
+
+            const appNumber = response.data.data.applicationNumber
+
             alert(
-                `Application created successfully! Your application number is ${response.data.applicationNumber}`
+                `Application created successfully! Your application number is ${appNumber}`
             )
 
-            // 2. REDIRECT TO VIEW PAGE AFTER SUCCESS
-            onMenuSelect('VIEW_APP');
+            onMenuSelect('VIEW_APP')
 
         } catch (err: any) {
-            if (err.response && err.response.status === 400) {
-                alert(`Validation error: ${err.response.data.message}`)
+
+            const apiError = err.response?.data?.error
+
+            if (!apiError) {
+                setErrorMessage("Unexpected server error")
                 return
             }
 
-            if (err.response && err.response.status === 409) {
-                alert(err.response.data.message)
-                return
-            }
+            switch (apiError.code) {
 
-            console.error('Create application failed', err)
-            alert('Something went wrong. Please try again.')
+                case "VALIDATION_ERROR":
+                    setErrorMessage(`Validation Error: ${apiError.message}`)
+                    break
+
+                case "STAGE_MISMATCH":
+                    setErrorMessage("Invalid stage transition.")
+                    break
+
+                case "NOT_FOUND":
+                    setErrorMessage("Application not found.")
+                    break
+
+                case "SERVER_ERROR":
+                    setErrorMessage("Internal server error. Please try again.")
+                    break
+
+                default:
+                    setErrorMessage(apiError.message || "Something went wrong")
+            }
+        } finally {
+            setLoading(false)
         }
     }
 
     return (
         <Paper style={{ padding: 24, width: '100%' }}>
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                 <Typography variant="title">
                     Create Application
                 </Typography>
-                {/* 3. Optional: Add a back button for better UX */}
-                <Button onClick={() => onMenuSelect('VIEW_APP')}>Back to List</Button>
+
+                <Button onClick={() => onMenuSelect('VIEW_APP')}>
+                    Back to List
+                </Button>
             </div>
+
+            {errorMessage && (
+                <Typography style={{ color: 'red', marginBottom: 16 }}>
+                    {errorMessage}
+                </Typography>
+            )}
 
             <TextField
                 select
@@ -160,7 +208,7 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                 rows={4}
                 value={purposeDescription}
                 onChange={e => setPurposeDescription(e.target.value)}
-                placeholder="Describe the purpose of the credit application"
+                placeholder="Describe the purpose"
             />
 
             <div style={{ marginTop: 24 }}>
@@ -168,13 +216,16 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                     color="primary"
                     variant="contained"
                     onClick={submit}
+                    disabled={loading}
                     style={{ marginRight: 12 }}
                 >
-                    Submit
+                    {loading ? "Submitting..." : "Submit"}
                 </Button>
+
                 <Button
                     variant="outlined"
                     onClick={() => onMenuSelect('VIEW_APP')}
+                    disabled={loading}
                 >
                     Cancel
                 </Button>

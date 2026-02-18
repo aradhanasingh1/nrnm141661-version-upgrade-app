@@ -15,37 +15,92 @@ interface Props {
   onMenuSelect: (view: string) => void
 }
 
-const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
+const KycComplete: React.FC<Props> = ({
+  applicationNumber,
+  onMenuSelect
+}) => {
 
   const [application, setApplication] = useState<any>(null)
   const [rejectReason, setRejectReason] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchApplication()
-  }, [])
+  /* ==============================
+     CENTRAL ERROR HANDLER
+  ============================== */
+
+  const handleApiError = (err: any) => {
+
+    const apiError = err.response?.data?.error
+
+    if (!apiError) {
+      setError("Unexpected server error")
+      return
+    }
+
+    switch (apiError.code) {
+      case "VALIDATION_ERROR":
+        setError(apiError.message)
+        break
+      case "STAGE_MISMATCH":
+        setError("Invalid stage transition.")
+        break
+      case "NOT_FOUND":
+        setError("Application not found.")
+        break
+      case "INVALID_STATE":
+        setError("KYC already processed.")
+        break
+      default:
+        setError(apiError.message || "Something went wrong")
+    }
+  }
+
+  /* ==============================
+     FETCH APPLICATION
+  ============================== */
 
   const fetchApplication = async () => {
     try {
+      setLoading(true)
+      setError(null)
+
       const res = await axios.get(`/api/application/${applicationNumber}`)
-      setApplication(res.data)
+
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Failed to load application")
+        return
+      }
+
+      setApplication(res.data.data)
+
     } catch (err) {
-      setError('Failed to load application')
+      handleApiError(err)
+    } finally {
+      setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchApplication()
+  }, [applicationNumber])
+
+  /* ==============================
+     COMPLETE KYC
+  ============================== */
 
   const handleDecision = async (result: 'VERIFIED' | 'FAILED') => {
 
     if (result === 'FAILED' && !rejectReason.trim()) {
-      alert('Reject reason is required')
+      setError("Reject reason is required")
       return
     }
 
     try {
       setLoading(true)
+      setError(null)
 
-      await axios.put(
+      const res = await axios.put(
         `/api/application/${applicationNumber}/kyc/complete`,
         {
           result,
@@ -53,16 +108,25 @@ const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
         }
       )
 
-      alert(`KYC ${result} successfully`)
+      if (!res.data.success) {
+        setError(res.data.error?.message || "Failed to update KYC")
+        return
+      }
+
+      alert(res.data.message)
 
       onMenuSelect('KYC_APPLICATIONS')
 
     } catch (err) {
-      alert('Failed to update KYC')
+      handleApiError(err)
     } finally {
       setLoading(false)
     }
   }
+
+  /* ==============================
+     RENDER
+  ============================== */
 
   if (!application) {
     return <Typography>Loading KYC details...</Typography>
@@ -81,7 +145,7 @@ const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
 
         {/* Applicant Info */}
         <Grid item xs={12} sm={6}>
-          <Typography variant="subheading">
+          <Typography variant="subtitle1">
             Applicant Details
           </Typography>
           <Typography>Name: {application.applicantName}</Typography>
@@ -91,7 +155,7 @@ const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
 
         {/* KYC Info */}
         <Grid item xs={12} sm={6}>
-          <Typography variant="subheading">
+          <Typography variant="subtitle1">
             KYC Details
           </Typography>
           <Typography>ID Type: {application.kyc?.idType}</Typography>
@@ -117,6 +181,7 @@ const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
         rows={3}
         value={rejectReason}
         onChange={(e) => setRejectReason(e.target.value)}
+        disabled={loading}
         style={{ marginBottom: 20 }}
       />
 
@@ -143,6 +208,7 @@ const KycComplete: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
       <Button
         variant="outlined"
         style={{ marginLeft: 16 }}
+        disabled={loading}
         onClick={() => onMenuSelect('KYC_APPLICATIONS')}
       >
         Back

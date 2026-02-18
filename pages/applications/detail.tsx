@@ -71,7 +71,6 @@ interface State {
   error: string | null
   application: ApplicationDoc | null
 
-  // ✅ NEW
   roleLoading: boolean
   role: RoleType
 }
@@ -118,7 +117,6 @@ class ApplicationDetail extends React.Component<any, State> {
     error: null,
     application: null,
 
-    // ✅ NEW
     roleLoading: true,
     role: null
   }
@@ -128,7 +126,6 @@ class ApplicationDetail extends React.Component<any, State> {
     this.load()
   }
 
-  // ✅ NEW: Load current logged-in role
   loadProfile = async () => {
     try {
       const token =
@@ -198,7 +195,6 @@ class ApplicationDetail extends React.Component<any, State> {
     }
   }
 
-  // ✅ NEW: role-based continue check
   canContinue = () => {
     const app = this.state.application
     const role = this.state.role
@@ -206,17 +202,14 @@ class ApplicationDetail extends React.Component<any, State> {
     if (!app) return false
     if (!role) return false
 
-    // USER can do INFO + KYC only
     if (role === "USER") {
       return app.currentStage === "INFO" || app.currentStage === "KYC"
     }
 
-    // UNDERWRITER can do UNDERWRITING only
     if (role === "UNDERWRITER") {
       return app.currentStage === "UNDERWRITING"
     }
 
-    // ADMIN can do DECISION only
     if (role === "ADMIN") {
       return app.currentStage === "DECISION"
     }
@@ -224,7 +217,6 @@ class ApplicationDetail extends React.Component<any, State> {
     return false
   }
 
-  // ✅ NEW: message for disabled continue
   getContinueMessage = () => {
     const app = this.state.application
     const role = this.state.role
@@ -235,15 +227,15 @@ class ApplicationDetail extends React.Component<any, State> {
     if (role === "USER") {
       if (app.currentStage === "UNDERWRITING")
         return "Underwriting is in progress. Please wait for the Underwriter."
-      if (app.currentStage === "DECISION")
-        if(app.currentStatus==="APPROVED")
+      if (app.currentStage === "DECISION") {
+        if (app.currentStatus === "APPROVED")
           return "Congratulations! Your application is approved. Please wait for further instructions from the Admin."
-        else if(app.currentStatus==="REJECTED")
+        if (app.currentStatus === "REJECTED")
           return "We regret to inform you that your application has been rejected. For more details, please contact support."
-        else
         return "Final decision is pending. Please wait for the Admin."
+      }
     }
-    
+
     if (role === "UNDERWRITER") {
       if (app.currentStage === "INFO" || app.currentStage === "KYC")
         return "Applicant must complete previous steps before underwriting."
@@ -298,22 +290,62 @@ class ApplicationDetail extends React.Component<any, State> {
     return 0
   }
 
+  // ✅ NEW: map step index -> stage
+  getStageByIndex = (idx: number): StageType => {
+    if (idx === 0) return "INFO"
+    if (idx === 1) return "KYC"
+    if (idx === 2) return "UNDERWRITING"
+    return "DECISION"
+  }
+
+  // ✅ NEW: route based on stage
+  goToStage = (stage: StageType) => {
+    const app = this.state.application
+    if (!app) return
+
+    const id = app._id
+
+    if (stage === "INFO") Router.push(`/applications/info?id=${id}`)
+    else if (stage === "KYC") Router.push(`/applications/kyc?id=${id}`)
+    else if (stage === "UNDERWRITING")
+      Router.push(`/applications/underwriting?id=${id}`)
+    else if (stage === "DECISION")
+      Router.push(`/applications/decision?id=${id}`)
+  }
+
+  // ✅ NEW: step click rules (no future jump)
+  isStepClickable = (stepIndex: number) => {
+    const app = this.state.application
+    if (!app) return false
+
+    // until role loaded, block
+    if (this.state.roleLoading) return false
+
+    const activeIndex = this.getStepperIndex(app.currentStage)
+
+    // block future steps
+    if (stepIndex > activeIndex) return false
+
+    const stage = this.getStageByIndex(stepIndex)
+
+    // role-based restriction
+    const role = this.state.role
+    if (!role) return false
+
+    if (role === "USER") return stage === "INFO" || stage === "KYC"
+    if (role === "UNDERWRITER") return stage === "UNDERWRITING"
+    if (role === "ADMIN") return stage === "DECISION"
+
+    return false
+  }
+
   goToCurrentStep = () => {
     const app = this.state.application
     if (!app) return
 
-    // 🔥 safety guard
     if (!this.canContinue()) return
 
-    const id = app._id
-
-    if (app.currentStage === "INFO") Router.push(`/applications/info?id=${id}`)
-    else if (app.currentStage === "KYC")
-      Router.push(`/applications/kyc?id=${id}`)
-    else if (app.currentStage === "UNDERWRITING")
-      Router.push(`/applications/underwriting?id=${id}`)
-    else if (app.currentStage === "DECISION")
-      Router.push(`/applications/decision?id=${id}`)
+    this.goToStage(app.currentStage)
   }
 
   renderHistoryRow = (h: HistoryEvent, idx: number) => {
@@ -374,7 +406,6 @@ class ApplicationDetail extends React.Component<any, State> {
         <Divider style={{ marginTop: 12, marginBottom: 12 }} />
 
         <Grid container>
-          {/* Personal */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Typography
               variant="subheading"
@@ -400,7 +431,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Employment */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Typography
               variant="subheading"
@@ -422,7 +452,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Address */}
           <Grid item xs={12} style={{ padding: 12 }}>
             <Divider style={{ marginTop: 8, marginBottom: 14 }} />
 
@@ -443,7 +472,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Bank */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Divider style={{ marginTop: 8, marginBottom: 14 }} />
 
@@ -471,7 +499,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Nominee */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Divider style={{ marginTop: 8, marginBottom: 14 }} />
 
@@ -495,7 +522,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* KYC IDs (Masked) */}
           <Grid item xs={12} style={{ padding: 12 }}>
             <Divider style={{ marginTop: 8, marginBottom: 14 }} />
 
@@ -554,7 +580,6 @@ class ApplicationDetail extends React.Component<any, State> {
         <Divider style={{ marginTop: 12, marginBottom: 12 }} />
 
         <Grid container>
-          {/* ID */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Typography
               variant="subheading"
@@ -572,7 +597,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Status */}
           <Grid item xs={12} md={6} style={{ padding: 12 }}>
             <Typography
               variant="subheading"
@@ -598,7 +622,6 @@ class ApplicationDetail extends React.Component<any, State> {
             </Typography>
           </Grid>
 
-          {/* Address */}
           <Grid item xs={12} style={{ padding: 12 }}>
             <Divider style={{ marginTop: 8, marginBottom: 14 }} />
 
@@ -751,10 +774,8 @@ class ApplicationDetail extends React.Component<any, State> {
     const continueAllowed = this.canContinue()
     const continueMessage = this.getContinueMessage()
 
-
     return (
       <AppLayout title="Application Detail">
-        {/* TOP BAR */}
         <div
           style={{
             display: "flex",
@@ -781,7 +802,6 @@ class ApplicationDetail extends React.Component<any, State> {
           )}
         </div>
 
-        {/* LOADING */}
         {this.state.loading && (
           <Paper style={{ padding: 30, textAlign: "center" }}>
             <CircularProgress />
@@ -791,7 +811,6 @@ class ApplicationDetail extends React.Component<any, State> {
           </Paper>
         )}
 
-        {/* ERROR */}
         {!this.state.loading && this.state.error && (
           <Paper style={{ padding: 20 }}>
             <Typography style={{ color: "red", fontWeight: 600 }}>
@@ -800,10 +819,8 @@ class ApplicationDetail extends React.Component<any, State> {
           </Paper>
         )}
 
-        {/* CONTENT */}
         {!this.state.loading && app && (
           <div>
-            {/* SUMMARY */}
             <Card style={{ borderRadius: 12 }}>
               <CardContent>
                 <Typography variant="title" style={{ fontWeight: 700 }}>
@@ -817,7 +834,6 @@ class ApplicationDetail extends React.Component<any, State> {
                 <Divider style={{ marginTop: 14, marginBottom: 14 }} />
 
                 <Grid container>
-                  {/* Applicant Info */}
                   <Grid item xs={12} md={6} style={{ padding: 12 }}>
                     <Typography
                       variant="subheading"
@@ -839,7 +855,6 @@ class ApplicationDetail extends React.Component<any, State> {
                     </Typography>
                   </Grid>
 
-                  {/* Application Info */}
                   <Grid item xs={12} md={6} style={{ padding: 12 }}>
                     <Typography
                       variant="subheading"
@@ -868,7 +883,6 @@ class ApplicationDetail extends React.Component<any, State> {
               </CardContent>
             </Card>
 
-            {/* STEPPER */}
             <Paper
               style={{
                 marginTop: 18,
@@ -882,11 +896,26 @@ class ApplicationDetail extends React.Component<any, State> {
 
               <div style={{ marginTop: 14 }}>
                 <Stepper activeStep={this.getStepperIndex(app.currentStage)}>
-                  {steps.map(label => (
-                    <Step key={label}>
-                      <StepLabel>{label}</StepLabel>
-                    </Step>
-                  ))}
+                  {steps.map((label, idx) => {
+                    const clickable = this.isStepClickable(idx)
+
+                    return (
+                      <Step key={label}>
+                        <StepLabel
+                          onClick={() => {
+                            if (!clickable) return
+                            this.goToStage(this.getStageByIndex(idx))
+                          }}
+                          style={{
+                            cursor: clickable ? "pointer" : "not-allowed",
+                            opacity: clickable ? 1 : 0.45
+                          }}
+                        >
+                          {label}
+                        </StepLabel>
+                      </Step>
+                    )
+                  })}
                 </Stepper>
               </div>
 
@@ -915,14 +944,13 @@ class ApplicationDetail extends React.Component<any, State> {
                 </Button>
               </div>
 
-              {/* ✅ message */}
               {!this.state.roleLoading && !continueAllowed && (
                 <Typography
                   style={{
-                  marginTop: 12,
-                  color: this.getStatusColor(),
-                  fontWeight: 700
-                }}
+                    marginTop: 12,
+                    color: this.getStatusColor(),
+                    fontWeight: 700
+                  }}
                 >
                   {continueMessage}
                 </Typography>
@@ -935,15 +963,11 @@ class ApplicationDetail extends React.Component<any, State> {
               )}
             </Paper>
 
-            {/* DETAILS */}
             {this.renderInfoCard(app)}
             {this.renderKycCard(app)}
-
-            {/* ✅ NEW: Underwriting + Decision */}
             {this.renderUnderwritingCard(app)}
             {this.renderDecisionCard(app)}
 
-            {/* AUDIT TRAIL */}
             <Paper
               style={{
                 marginTop: 18,

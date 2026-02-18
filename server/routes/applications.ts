@@ -101,6 +101,57 @@ const RejectSchema = z.object({
 })
 
 /**
+ * -----------------------------
+ * ✅ Day 8 Helpers (Error Format)
+ * -----------------------------
+ */
+type ApiErrorCode =
+  | "VALIDATION_ERROR"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "STAGE_MISMATCH"
+  | "BAD_REQUEST"
+  | "SERVER_ERROR"
+
+const apiError = (
+  res: Response,
+  status: number,
+  errorCode: ApiErrorCode,
+  message: string,
+  extra?: any
+) => {
+  return res.status(status).json({
+    success: false,
+    errorCode,
+    message,
+    ...(extra ? extra : {})
+  })
+}
+
+const apiValidationError = (res: Response, parsed: any) => {
+  return apiError(
+    res,
+    400,
+    "VALIDATION_ERROR",
+    parsed?.error?.issues?.[0]?.message || "Invalid input",
+    { errors: parsed?.error?.issues || [] }
+  )
+}
+
+const apiStageMismatch = (
+  res: Response,
+  currentStage: string,
+  expectedStage: string,
+  actionMsg: string
+) => {
+  return apiError(res, 400, "STAGE_MISMATCH", actionMsg, {
+    currentStage,
+    expectedStage
+  })
+}
+
+/**
  * Helpers
  */
 const ensureAppExistsAndAccess = async (db: any, req: any, id: string) => {
@@ -126,9 +177,12 @@ const ensureAppExistsAndAccess = async (db: any, req: any, id: string) => {
 
 const rejectIfRejected = (appDoc: any, res: Response) => {
   if (appDoc.currentStatus === "REJECTED") {
-    res.status(400).json({
-      message: "Application is rejected. No further updates allowed."
-    })
+    apiError(
+      res,
+      400,
+      "BAD_REQUEST",
+      "Application is rejected. No further updates allowed."
+    )
     return true
   }
   return false
@@ -163,6 +217,12 @@ const addHistory = async (db: any, id: string, event: any) => {
 }
 
 /**
+ * -----------------------------
+ * ROUTES
+ * -----------------------------
+ */
+
+/**
  * POST /api/applications
  */
 router.post("/", auth, async (req: any, res: Response) => {
@@ -175,10 +235,7 @@ router.post("/", auth, async (req: any, res: Response) => {
     const parsed = CreateApplicationSchema.safeParse(raw)
 
     if (!parsed.success) {
-      return res.status(400).json({
-        message: parsed.error.issues?.[0]?.message || "Invalid input",
-        errors: parsed.error.issues
-      })
+      return apiValidationError(res, parsed)
     }
 
     const db = await connect()
@@ -229,7 +286,7 @@ router.post("/", auth, async (req: any, res: Response) => {
     })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -259,7 +316,7 @@ router.get("/", auth, async (req: any, res: Response) => {
     return res.json({ success: true, applications })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -270,7 +327,7 @@ router.get("/:id", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
@@ -278,17 +335,17 @@ router.get("/:id", auth, async (req: any, res: Response) => {
     const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
 
     if (error === "NOT_FOUND") {
-      return res.status(404).json({ message: "Application not found" })
+      return apiError(res, 404, "NOT_FOUND", "Application not found")
     }
 
     if (error === "FORBIDDEN") {
-      return res.status(403).json({ message: "Forbidden" })
+      return apiError(res, 403, "FORBIDDEN", "Forbidden")
     }
 
     return res.json({ success: true, application: appDoc })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -299,33 +356,34 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
     const db = await connect()
     const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
 
-    if (error === "NOT_FOUND")
-      return res.status(404).json({ message: "Not found" })
-    if (error === "FORBIDDEN")
-      return res.status(403).json({ message: "Forbidden" })
+    if (error === "NOT_FOUND") return apiError(res, 404, "NOT_FOUND", "Not found")
+    if (error === "FORBIDDEN") return apiError(res, 403, "FORBIDDEN", "Forbidden")
 
     if (rejectIfRejected(appDoc, res)) return
 
+    // 🔒 INFO locked after KYC submission/completion
     if (
       appDoc.kyc?.status === "SUBMITTED" ||
       appDoc.kyc?.status === "COMPLETED"
     ) {
-      return res.status(400).json({
-        message: "INFO is locked after KYC submission."
-      })
+      return apiError(res, 400, "BAD_REQUEST", "INFO is locked after KYC submission.")
     }
 
+    // ✅ Stage Guardrail
     if (appDoc.currentStage !== "INFO") {
-      return res.status(400).json({
-        message: `Cannot submit Info. Current stage is ${appDoc.currentStage}`
-      })
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "INFO",
+        `Cannot submit Info. Current stage is ${appDoc.currentStage}`
+      )
     }
 
     const raw = {
@@ -341,10 +399,7 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
     const parsed = InfoSchema.safeParse(raw)
 
     if (!parsed.success) {
-      return res.status(400).json({
-        message: parsed.error.issues?.[0]?.message || "Invalid input",
-        errors: parsed.error.issues
-      })
+      return apiValidationError(res, parsed)
     }
 
     const infoPayload = {
@@ -416,7 +471,7 @@ router.put("/:id/info", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -427,32 +482,34 @@ router.put("/:id/kyc/submit", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
     const db = await connect()
     const { error, appDoc } = await ensureAppExistsAndAccess(db, req, id)
 
-    if (error === "NOT_FOUND")
-      return res.status(404).json({ message: "Not found" })
-    if (error === "FORBIDDEN")
-      return res.status(403).json({ message: "Forbidden" })
+    if (error === "NOT_FOUND") return apiError(res, 404, "NOT_FOUND", "Not found")
+    if (error === "FORBIDDEN") return apiError(res, 403, "FORBIDDEN", "Forbidden")
 
     if (rejectIfRejected(appDoc, res)) return
 
+    // ✅ Stage Guardrail
     if (appDoc.currentStage !== "KYC") {
-      return res.status(400).json({
-        message: `Cannot submit KYC. Current stage is ${appDoc.currentStage}`
-      })
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "KYC",
+        `Cannot submit KYC. Current stage is ${appDoc.currentStage}`
+      )
     }
 
     if (appDoc.kyc?.status === "SUBMITTED") {
-      return res.status(400).json({ message: "KYC already submitted." })
+      return apiError(res, 400, "BAD_REQUEST", "KYC already submitted.")
     }
 
     if (appDoc.kyc?.status === "COMPLETED") {
-      return res.status(400).json({ message: "KYC already completed." })
+      return apiError(res, 400, "BAD_REQUEST", "KYC already completed.")
     }
 
     const raw = {
@@ -464,10 +521,7 @@ router.put("/:id/kyc/submit", auth, async (req: any, res: Response) => {
     const parsed = KycSchema.safeParse(raw)
 
     if (!parsed.success) {
-      return res.status(400).json({
-        message: parsed.error.issues?.[0]?.message || "Invalid input",
-        errors: parsed.error.issues
-      })
+      return apiValidationError(res, parsed)
     }
 
     const payload = {
@@ -519,7 +573,7 @@ router.put("/:id/kyc/submit", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -531,14 +585,12 @@ router.put("/:id/kyc/complete", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
     if (req.user.role !== "ADMIN") {
-      return res.status(403).json({
-        message: "Only ADMIN can approve/reject KYC"
-      })
+      return apiError(res, 403, "FORBIDDEN", "Only ADMIN can approve/reject KYC")
     }
 
     const db = await connect()
@@ -546,33 +598,42 @@ router.put("/:id/kyc/complete", auth, async (req: any, res: Response) => {
       .collection("applications")
       .findOne({ _id: new ObjectId(id) })
 
-    if (!appDoc) return res.status(404).json({ message: "Not found" })
+    if (!appDoc) return apiError(res, 404, "NOT_FOUND", "Not found")
 
     if (appDoc.currentStatus === "REJECTED") {
-      return res.status(400).json({
-        message:
-          "Application is REJECTED. Use Admin Retry to reset KYC first."
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Application is REJECTED. Use Admin Retry to reset KYC first."
+      )
     }
 
+    // ✅ Stage Guardrail
     if (appDoc.currentStage !== "KYC") {
-      return res.status(400).json({
-        message: `Cannot complete KYC. Current stage is ${appDoc.currentStage}`
-      })
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "KYC",
+        `Cannot complete KYC. Current stage is ${appDoc.currentStage}`
+      )
     }
 
     if (!appDoc.kyc) {
-      return res.status(400).json({ message: "No KYC submitted yet" })
+      return apiError(res, 400, "BAD_REQUEST", "No KYC submitted yet")
     }
 
     if (appDoc.kyc?.status !== "SUBMITTED") {
-      return res.status(400).json({
-        message: "KYC must be SUBMITTED before completion"
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "KYC must be SUBMITTED before completion"
+      )
     }
 
     if (appDoc.kyc?.verificationResult) {
-      return res.status(400).json({ message: "KYC already completed" })
+      return apiError(res, 400, "BAD_REQUEST", "KYC already completed")
     }
 
     const verified = Boolean(req.body?.verified)
@@ -619,7 +680,7 @@ router.put("/:id/kyc/complete", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
@@ -631,12 +692,12 @@ router.put("/:id/kyc/retry", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
     if (req.user.role !== "ADMIN") {
-      return res.status(403).json({ message: "Only ADMIN can retry KYC" })
+      return apiError(res, 403, "FORBIDDEN", "Only ADMIN can retry KYC")
     }
 
     const db = await connect()
@@ -644,29 +705,39 @@ router.put("/:id/kyc/retry", auth, async (req: any, res: Response) => {
       .collection("applications")
       .findOne({ _id: new ObjectId(id) })
 
-    if (!appDoc)
-      return res.status(404).json({ message: "Application not found" })
+    if (!appDoc) {
+      return apiError(res, 404, "NOT_FOUND", "Application not found")
+    }
 
     if (appDoc.currentStatus !== "REJECTED") {
-      return res.status(400).json({
-        message: "Retry allowed only when application is REJECTED"
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Retry allowed only when application is REJECTED"
+      )
     }
 
     if (!appDoc.kyc) {
-      return res.status(400).json({ message: "No KYC found to retry" })
+      return apiError(res, 400, "BAD_REQUEST", "No KYC found to retry")
     }
 
     if (appDoc.kyc?.status !== "COMPLETED") {
-      return res.status(400).json({
-        message: "Retry allowed only after KYC completion"
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Retry allowed only after KYC completion"
+      )
     }
 
     if (appDoc.kyc?.verificationResult !== "FAILED") {
-      return res.status(400).json({
-        message: "Retry allowed only when KYC FAILED"
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Retry allowed only when KYC FAILED"
+      )
     }
 
     const fromStage = appDoc.currentStage
@@ -702,125 +773,32 @@ router.put("/:id/kyc/retry", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
 /**
- * ✅ PUT /api/applications/:id/underwriting/complete
+ * ❗ OPTIONAL but important for Day 8:
+ * PUT /api/applications/:id/underwriting/start
  * UNDERWRITER ONLY
+ *
+ * (You said Day 6 has start + complete. You had only complete.)
  */
-router.put(
-  "/:id/underwriting/complete",
-  auth,
-  async (req: any, res: Response) => {
-    const id = req.params.id
-
-    if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: "Invalid application id" })
-    }
-
-    try {
-      if (req.user.role !== "UNDERWRITER") {
-        return res.status(403).json({
-          message: "Only UNDERWRITER can complete underwriting"
-        })
-      }
-
-      const db = await connect()
-      const appDoc = await db
-        .collection("applications")
-        .findOne({ _id: new ObjectId(id) })
-
-      if (!appDoc) return res.status(404).json({ message: "Not found" })
-
-      if (appDoc.currentStatus === "REJECTED") {
-        return res.status(400).json({
-          message: "Rejected application cannot be underwritten"
-        })
-      }
-
-      if (appDoc.currentStage !== "UNDERWRITING") {
-        return res.status(400).json({
-          message: `Cannot complete underwriting. Current stage is ${appDoc.currentStage}`
-        })
-      }
-
-      const raw = {
-        income: Number(req.body?.income),
-        expenses: Number(req.body?.expenses),
-        creditScore: Number(req.body?.creditScore)
-      }
-
-      const parsed = UnderwritingSchema.safeParse(raw)
-
-      if (!parsed.success) {
-        return res.status(400).json({
-          message: parsed.error.issues?.[0]?.message || "Invalid input",
-          errors: parsed.error.issues
-        })
-      }
-
-      const fromStatus = appDoc.currentStatus
-
-      await db.collection("applications").updateOne(
-        { _id: new ObjectId(id) },
-        {
-          $set: {
-            underwriting: {
-              status: "COMPLETED",
-              startedAt: appDoc.underwriting?.startedAt || new Date(),
-              completedAt: new Date(),
-              income: parsed.data.income,
-              expenses: parsed.data.expenses,
-              creditScore: parsed.data.creditScore
-            },
-            currentStage: "DECISION",
-            currentStatus: "IN_PROGRESS",
-            updatedAt: new Date()
-          }
-        }
-      )
-
-      await addHistory(db, id, {
-        type: "UNDERWRITING_COMPLETED",
-        message: "Underwriting completed",
-        actorRole: req.user.role,
-        actorId: req.user.id,
-        fromStage: "UNDERWRITING",
-        toStage: "DECISION",
-        fromStatus,
-        toStatus: "IN_PROGRESS"
-      })
-
-      const updated = await db
-        .collection("applications")
-        .findOne({ _id: new ObjectId(id) })
-
-      return res.json({ success: true, application: updated })
-    } catch (err) {
-      console.error(err)
-      return res.status(500).json({ message: "Server error" })
-    }
-  }
-)
-
-/**
- * ✅ POST /api/applications/:id/decision/approve
- * ADMIN ONLY
- */
-router.post("/:id/decision/approve", auth, async (req: any, res: Response) => {
+router.put("/:id/underwriting/start", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
-    if (req.user.role !== "ADMIN") {
-      return res.status(403).json({
-        message: "Only ADMIN can approve final decision"
-      })
+    if (req.user.role !== "UNDERWRITER") {
+      return apiError(
+        res,
+        403,
+        "FORBIDDEN",
+        "Only UNDERWRITER can start underwriting"
+      )
     }
 
     const db = await connect()
@@ -828,18 +806,226 @@ router.post("/:id/decision/approve", auth, async (req: any, res: Response) => {
       .collection("applications")
       .findOne({ _id: new ObjectId(id) })
 
-    if (!appDoc) return res.status(404).json({ message: "Not found" })
+    if (!appDoc) return apiError(res, 404, "NOT_FOUND", "Not found")
 
     if (appDoc.currentStatus === "REJECTED") {
-      return res.status(400).json({
-        message: "Rejected application cannot be approved"
-      })
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Rejected application cannot be underwritten"
+      )
     }
 
+    // ✅ Stage Guardrail
+    if (appDoc.currentStage !== "UNDERWRITING") {
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "UNDERWRITING",
+        `Cannot start underwriting. Current stage is ${appDoc.currentStage}`
+      )
+    }
+
+    // Already started?
+    if (appDoc.underwriting?.status === "IN_PROGRESS") {
+      return apiError(res, 400, "BAD_REQUEST", "Underwriting already started")
+    }
+
+    const fromStatus = appDoc.currentStatus
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          underwriting: {
+            status: "IN_PROGRESS",
+            startedAt: new Date(),
+            completedAt: null,
+            income: null,
+            expenses: null,
+            creditScore: null
+          },
+          currentStatus: "IN_PROGRESS",
+          updatedAt: new Date()
+        }
+      }
+    )
+
+    await addHistory(db, id, {
+      type: "UNDERWRITING_STARTED",
+      message: "Underwriting started",
+      actorRole: req.user.role,
+      actorId: req.user.id,
+      fromStage: "UNDERWRITING",
+      toStage: "UNDERWRITING",
+      fromStatus,
+      toStatus: "IN_PROGRESS"
+    })
+
+    const updated = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    return res.json({ success: true, application: updated })
+  } catch (err) {
+    console.error(err)
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
+  }
+})
+
+/**
+ * PUT /api/applications/:id/underwriting/complete
+ * UNDERWRITER ONLY
+ */
+router.put("/:id/underwriting/complete", auth, async (req: any, res: Response) => {
+  const id = req.params.id
+
+  if (!ObjectId.isValid(id)) {
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
+  }
+
+  try {
+    if (req.user.role !== "UNDERWRITER") {
+      return apiError(
+        res,
+        403,
+        "FORBIDDEN",
+        "Only UNDERWRITER can complete underwriting"
+      )
+    }
+
+    const db = await connect()
+    const appDoc = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    if (!appDoc) return apiError(res, 404, "NOT_FOUND", "Not found")
+
+    if (appDoc.currentStatus === "REJECTED") {
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Rejected application cannot be underwritten"
+      )
+    }
+
+    // ✅ Stage Guardrail
+    if (appDoc.currentStage !== "UNDERWRITING") {
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "UNDERWRITING",
+        `Cannot complete underwriting. Current stage is ${appDoc.currentStage}`
+      )
+    }
+
+    const raw = {
+      income: Number(req.body?.income),
+      expenses: Number(req.body?.expenses),
+      creditScore: Number(req.body?.creditScore)
+    }
+
+    const parsed = UnderwritingSchema.safeParse(raw)
+
+    if (!parsed.success) {
+      return apiValidationError(res, parsed)
+    }
+
+    const fromStatus = appDoc.currentStatus
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          underwriting: {
+            status: "COMPLETED",
+            startedAt: appDoc.underwriting?.startedAt || new Date(),
+            completedAt: new Date(),
+            income: parsed.data.income,
+            expenses: parsed.data.expenses,
+            creditScore: parsed.data.creditScore
+          },
+          currentStage: "DECISION",
+          currentStatus: "IN_PROGRESS",
+          updatedAt: new Date()
+        }
+      }
+    )
+
+    await addHistory(db, id, {
+      type: "UNDERWRITING_COMPLETED",
+      message: "Underwriting completed",
+      actorRole: req.user.role,
+      actorId: req.user.id,
+      fromStage: "UNDERWRITING",
+      toStage: "DECISION",
+      fromStatus,
+      toStatus: "IN_PROGRESS"
+    })
+
+    const updated = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    return res.json({ success: true, application: updated })
+  } catch (err) {
+    console.error(err)
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
+  }
+})
+
+/**
+ * POST /api/applications/:id/decision/approve
+ * ADMIN ONLY
+ */
+router.post("/:id/decision/approve", auth, async (req: any, res: Response) => {
+  const id = req.params.id
+
+  if (!ObjectId.isValid(id)) {
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
+  }
+
+  try {
+    if (req.user.role !== "ADMIN") {
+      return apiError(
+        res,
+        403,
+        "FORBIDDEN",
+        "Only ADMIN can approve final decision"
+      )
+    }
+
+    const db = await connect()
+    const appDoc = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) })
+
+    if (!appDoc) return apiError(res, 404, "NOT_FOUND", "Not found")
+
+    if (appDoc.currentStatus === "REJECTED") {
+      return apiError(
+        res,
+        400,
+        "BAD_REQUEST",
+        "Rejected application cannot be approved"
+      )
+    }
+
+    // ✅ Stage Guardrail
     if (appDoc.currentStage !== "DECISION") {
-      return res.status(400).json({
-        message: `Cannot approve. Current stage is ${appDoc.currentStage}`
-      })
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "DECISION",
+        `Cannot approve. Current stage is ${appDoc.currentStage}`
+      )
+    }
+
+    // Already approved?
+    if (appDoc.currentStatus === "APPROVED") {
+      return apiError(res, 400, "BAD_REQUEST", "Already approved")
     }
 
     const fromStatus = appDoc.currentStatus
@@ -879,26 +1065,29 @@ router.post("/:id/decision/approve", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 
 /**
- * ✅ POST /api/applications/:id/decision/reject
+ * POST /api/applications/:id/decision/reject
  * ADMIN ONLY
  */
 router.post("/:id/decision/reject", auth, async (req: any, res: Response) => {
   const id = req.params.id
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).json({ message: "Invalid application id" })
+    return apiError(res, 400, "BAD_REQUEST", "Invalid application id")
   }
 
   try {
     if (req.user.role !== "ADMIN") {
-      return res.status(403).json({
-        message: "Only ADMIN can reject final decision"
-      })
+      return apiError(
+        res,
+        403,
+        "FORBIDDEN",
+        "Only ADMIN can reject final decision"
+      )
     }
 
     const db = await connect()
@@ -906,21 +1095,22 @@ router.post("/:id/decision/reject", auth, async (req: any, res: Response) => {
       .collection("applications")
       .findOne({ _id: new ObjectId(id) })
 
-    if (!appDoc) return res.status(404).json({ message: "Not found" })
+    if (!appDoc) return apiError(res, 404, "NOT_FOUND", "Not found")
 
+    // ✅ Stage Guardrail
     if (appDoc.currentStage !== "DECISION") {
-      return res.status(400).json({
-        message: `Cannot reject. Current stage is ${appDoc.currentStage}`
-      })
+      return apiStageMismatch(
+        res,
+        appDoc.currentStage,
+        "DECISION",
+        `Cannot reject. Current stage is ${appDoc.currentStage}`
+      )
     }
 
     const parsed = RejectSchema.safeParse(req.body)
 
     if (!parsed.success) {
-      return res.status(400).json({
-        message: parsed.error.issues?.[0]?.message || "Invalid reason",
-        errors: parsed.error.issues
-      })
+      return apiValidationError(res, parsed)
     }
 
     const fromStatus = appDoc.currentStatus
@@ -960,7 +1150,7 @@ router.post("/:id/decision/reject", auth, async (req: any, res: Response) => {
     return res.json({ success: true, application: updated })
   } catch (err) {
     console.error(err)
-    return res.status(500).json({ message: "Server error" })
+    return apiError(res, 500, "SERVER_ERROR", "Server error")
   }
 })
 

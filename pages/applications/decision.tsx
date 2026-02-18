@@ -93,9 +93,22 @@ class DecisionStep extends React.Component<any, State> {
         return
       }
 
+      const app = data.application
+
+      // ✅ Day 8 - hard stage block
+      if (app?.currentStage !== "DECISION") {
+        this.setState({
+          loading: false,
+          app,
+          error: `Stage mismatch: This application is currently in "${app.currentStage}" stage. Decision is not allowed now.`
+        })
+        return
+      }
+
       this.setState({
         loading: false,
-        app: data.application
+        app,
+        error: null
       })
     } catch (err) {
       this.setState({ loading: false, error: "Network error" })
@@ -118,6 +131,9 @@ class DecisionStep extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
+    // ✅ Day 8 - if stage mismatch already shown, don't allow action
+    if (this.state.error) return
+
     this.setState({ saving: true, error: null })
 
     try {
@@ -135,9 +151,14 @@ class DecisionStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
+        const msg =
+          data?.errorCode === "STAGE_MISMATCH"
+            ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
+            : data.message || "Approval failed"
+
         this.setState({
           saving: false,
-          error: data.message || "Approval failed"
+          error: msg
         })
         return
       }
@@ -156,6 +177,9 @@ class DecisionStep extends React.Component<any, State> {
   reject = async () => {
     const id = this.props.router?.query?.id
     if (!id) return
+
+    // ✅ Day 8 - if stage mismatch already shown, don't allow action
+    if (this.state.error) return
 
     if (!this.state.rejectReason.trim()) {
       return this.setState({ error: "Reject reason is required" })
@@ -179,9 +203,14 @@ class DecisionStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
+        const msg =
+          data?.errorCode === "STAGE_MISMATCH"
+            ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
+            : data.message || "Reject failed"
+
         this.setState({
           saving: false,
-          error: data.message || "Reject failed"
+          error: msg
         })
         return
       }
@@ -243,6 +272,36 @@ class DecisionStep extends React.Component<any, State> {
     return null
   }
 
+  renderStageMismatchBox = (msg: string) => {
+    return (
+      <Paper
+        style={{
+          padding: 14,
+          borderRadius: 12,
+          marginBottom: 16,
+          background: "rgba(245,158,11,0.12)",
+          border: "1px solid rgba(245,158,11,0.35)"
+        }}
+      >
+        <Typography style={{ fontWeight: 1000, color: "#92400e" }}>
+          Action not allowed
+        </Typography>
+        <Typography style={{ marginTop: 6, color: "#78350f" }}>{msg}</Typography>
+
+        <div style={{ marginTop: 14 }}>
+          <Button
+            variant="outlined"
+            onClick={() =>
+              Router.push(`/applications/detail?id=${this.props.router?.query?.id}`)
+            }
+          >
+            Go Back to Application
+          </Button>
+        </div>
+      </Paper>
+    )
+  }
+
   render() {
     const id = this.props.router?.query?.id
     const app = this.state.app
@@ -273,13 +332,22 @@ class DecisionStep extends React.Component<any, State> {
             </div>
           )}
 
-          {!this.state.loading && this.state.error && (
-            <Typography style={{ color: "red", marginBottom: 12 }}>
-              {this.state.error}
-            </Typography>
-          )}
+          {/* ✅ Day 8 - stage mismatch UX */}
+          {!this.state.loading &&
+            this.state.error &&
+            this.state.error.toLowerCase().includes("stage mismatch") &&
+            this.renderStageMismatchBox(this.state.error)}
 
-          {!this.state.loading && app && (
+          {/* Other errors */}
+          {!this.state.loading &&
+            this.state.error &&
+            !this.state.error.toLowerCase().includes("stage mismatch") && (
+              <Typography style={{ color: "red", marginBottom: 12 }}>
+                {this.state.error}
+              </Typography>
+            )}
+
+          {!this.state.loading && app && !this.state.error?.includes("Stage mismatch") && (
             <>
               <Paper
                 style={{
@@ -312,6 +380,7 @@ class DecisionStep extends React.Component<any, State> {
                       this.setState({ rejectReason: e.target.value })
                     }
                     style={{ marginBottom: 16 }}
+                    disabled={this.state.saving || !!this.state.error}
                   />
 
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -319,7 +388,7 @@ class DecisionStep extends React.Component<any, State> {
                       color="primary"
                       variant="contained"
                       onClick={() => this.openConfirm("APPROVE")}
-                      disabled={this.state.saving}
+                      disabled={this.state.saving || !!this.state.error}
                       style={{ fontWeight: 900 }}
                     >
                       Approve
@@ -329,7 +398,7 @@ class DecisionStep extends React.Component<any, State> {
                       color="secondary"
                       variant="contained"
                       onClick={() => this.openConfirm("REJECT")}
-                      disabled={this.state.saving}
+                      disabled={this.state.saving || !!this.state.error}
                       style={{ fontWeight: 900 }}
                     >
                       Reject

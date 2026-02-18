@@ -95,9 +95,23 @@ class UnderwritingStep extends React.Component<any, State> {
       const app = data.application
       const uw = app?.underwriting || {}
 
+      // ✅ Day 8 - hard stage block
+      if (app?.currentStage !== "UNDERWRITING") {
+        this.setState({
+          loading: false,
+          app,
+          error: `Stage mismatch: This application is currently in "${app.currentStage}" stage. Underwriting is not allowed now.`,
+          income: uw.income != null ? String(uw.income) : "",
+          expenses: uw.expenses != null ? String(uw.expenses) : "",
+          creditScore: uw.creditScore != null ? String(uw.creditScore) : ""
+        })
+        return
+      }
+
       this.setState({
         loading: false,
         app,
+        error: null,
         income: uw.income != null ? String(uw.income) : "",
         expenses: uw.expenses != null ? String(uw.expenses) : "",
         creditScore: uw.creditScore != null ? String(uw.creditScore) : ""
@@ -132,6 +146,9 @@ class UnderwritingStep extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
+    // ✅ Day 8 - if stage mismatch already shown, don't allow action
+    if (this.state.error) return
+
     const err = this.validate()
     if (err) return this.setState({ error: err })
 
@@ -157,9 +174,15 @@ class UnderwritingStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
+        // ✅ Day 8 - stage mismatch message support
+        const msg =
+          data?.errorCode === "STAGE_MISMATCH"
+            ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
+            : data.message || "Underwriting complete failed"
+
         this.setState({
           saving: false,
-          error: data.message || "Underwriting complete failed"
+          error: msg
         })
         return
       }
@@ -173,6 +196,36 @@ class UnderwritingStep extends React.Component<any, State> {
     } catch (err) {
       this.setState({ saving: false, error: "Network error" })
     }
+  }
+
+  renderStageMismatchBox = (msg: string) => {
+    return (
+      <Paper
+        style={{
+          padding: 14,
+          borderRadius: 12,
+          marginBottom: 16,
+          background: "rgba(245,158,11,0.12)",
+          border: "1px solid rgba(245,158,11,0.35)"
+        }}
+      >
+        <Typography style={{ fontWeight: 1000, color: "#92400e" }}>
+          Action not allowed
+        </Typography>
+        <Typography style={{ marginTop: 6, color: "#78350f" }}>{msg}</Typography>
+
+        <div style={{ marginTop: 14 }}>
+          <Button
+            variant="outlined"
+            onClick={() =>
+              Router.push(`/applications/detail?id=${this.props.router?.query?.id}`)
+            }
+          >
+            Go Back to Application
+          </Button>
+        </div>
+      </Paper>
+    )
   }
 
   render() {
@@ -202,13 +255,22 @@ class UnderwritingStep extends React.Component<any, State> {
             </div>
           )}
 
-          {!this.state.loading && this.state.error && (
-            <Typography style={{ color: "red", marginBottom: 12 }}>
-              {this.state.error}
-            </Typography>
-          )}
+          {/* ✅ Day 8 - stage mismatch UX */}
+          {!this.state.loading &&
+            this.state.error &&
+            this.state.error.toLowerCase().includes("stage mismatch") &&
+            this.renderStageMismatchBox(this.state.error)}
 
-          {!this.state.loading && app && (
+          {/* Other errors */}
+          {!this.state.loading &&
+            this.state.error &&
+            !this.state.error.toLowerCase().includes("stage mismatch") && (
+              <Typography style={{ color: "red", marginBottom: 12 }}>
+                {this.state.error}
+              </Typography>
+            )}
+
+          {!this.state.loading && app && !this.state.error?.includes("Stage mismatch") && (
             <>
               <Paper
                 style={{
@@ -288,7 +350,7 @@ class UnderwritingStep extends React.Component<any, State> {
                     background: "#111",
                     color: "white"
                   }}
-                  disabled={this.state.saving}
+                  disabled={this.state.saving || !!this.state.error}
                   onClick={this.complete}
                 >
                   {this.state.saving ? "Completing..." : "Complete Underwriting"}

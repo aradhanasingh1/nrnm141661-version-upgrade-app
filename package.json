@@ -26,6 +26,8 @@
     "next": "6.1.1",
     "react": "16.8.6",
     "react-dom": "16.8.6",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
     "ws": "7.2.3",
     "zod": "^3.21.4"
   },

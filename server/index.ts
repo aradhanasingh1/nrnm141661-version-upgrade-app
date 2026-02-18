@@ -34,27 +34,27 @@
 // // import bodyParser from 'body-parser'
 // // import cookieParser from 'cookie-parser'
 // // import authRoutes from './routes/auth' // <- ES import
- 
+
 // // const dev = process.env.NODE_ENV !== 'production'
 // // const app = next({ dev })
 // // const handle = app.getRequestHandler()
- 
+
 // // const PORT = 3000
- 
+
 // // app.prepare().then(() => {
 // //   const server = express()
- 
+
 // //   server.use(bodyParser.json())
 // //   server.use(cookieParser())
- 
+
 // //   // API routes
 // //   server.use('/api/auth', authRoutes) // <- use the imported router directly
- 
+
 // //   // Next.js page handling
 // //   server.get('*', (req: Request, res: Response) => {
 // //     return handle(req, res)
 // //   })
- 
+
 // //   server.listen(PORT, (err?: any) => {
 // //     if (err) throw err
 // //     console.log(`> Ready on http://localhost:${PORT}`)
@@ -94,7 +94,6 @@
 
 // // start()
 
-
 // import path from 'path'
 // process.chdir(path.join(__dirname, '..'))
 
@@ -106,7 +105,6 @@
 // const port = 3000
 // const dev = true
 // // const dev = process.env.NODE_ENV !== 'production'
-
 
 // const app = next({ dev })
 // const handle = app.getRequestHandler()
@@ -123,56 +121,63 @@
 //     console.log(`> Ready on http://localhost:${port}`)
 //   })
 // })
-import path from 'path';
-// Ensure the process runs from the root directory
-process.chdir(path.join(__dirname, '..'));
+import path from "path";
+import swaggerUi from "swagger-ui-express";
+import swaggerSpec from "./swagger";
 
-import express, { Request, Response } from 'express';
-import next from 'next';
-import bodyParser from 'body-parser';
-import cookieParser from 'cookie-parser';
+// Ensure the process runs from the root directory
+process.chdir(path.join(__dirname, ".."));
+
+import express, { Request, Response } from "express";
+import next from "next";
+import bodyParser from "body-parser";
+import cookieParser from "cookie-parser";
 
 // Import your routers
 // Note: Using .default because of how TS handles some ES modules in your setup
-import authRoutes from './routes/auth'; 
-const applicationRouter = require('./routes/applications').default
-const adminApiRouter = require('./routes/adminapi').default
-const apiRoutes = require('./routes/api');
-
+import authRoutes from "./routes/auth";
+const applicationRouter = require("./routes/applications").default;
+const adminApiRouter = require("./routes/adminapi").default;
+const apiRoutes = require("./routes/api");
 
 const port = 8089;
-const dev = process.env.NODE_ENV !== 'production';
+const dev = process.env.NODE_ENV !== "production";
 
 const app = next({ dev });
 const handle = app.getRequestHandler();
 
-app.prepare().then(() => {
-  const server = express();
+app
+  .prepare()
+  .then(() => {
+    const server = express();
 
-  // 1. Standard Middlewares
-  server.use(bodyParser.json());
-  server.use(cookieParser());
+    // 1. Standard Middlewares
+    server.use(bodyParser.json());
+    server.use(cookieParser());
 
-  // 2. API Routes
-  // Mount the Auth routes (Login/Register)
-  server.use('/api/auth', authRoutes);
-  
-  // Mount the general API routes (Profile/Protected data)
-  server.use('/api', apiRoutes);
-  server.use('/api/application', applicationRouter)
-  server.use('/api/admin', adminApiRouter)
-  // 3. Next.js Page Handling
-  // This handles all frontend routes (/, /login, etc.)
-  server.all('*', (req: Request, res: Response) => {
-    return handle(req, res);
+    // 2. API Routes
+    // Mount the Auth routes (Login/Register)
+    server.use("/api/auth", authRoutes);
+
+    // Mount the general API routes (Profile/Protected data)
+    server.use("/api", apiRoutes);
+    server.use("/api/application", applicationRouter);
+    server.use("/api/admin", adminApiRouter);
+    server.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+    // 3. Next.js Page Handling
+    // This handles all frontend routes (/, /login, etc.)
+    server.all("*", (req: Request, res: Response) => {
+      return handle(req, res);
+    });
+
+    server.listen(port, (err?: any) => {
+      if (err) throw err;
+      console.log(`> Ready on http://localhost:${port}`);
+      console.log(`> Environment: ${dev ? "development" : "production"}`);
+    });
+  })
+  .catch((ex) => {
+    console.error(ex.stack);
+    process.exit(1);
   });
-
-  server.listen(port, (err?: any) => {
-    if (err) throw err;
-    console.log(`> Ready on http://localhost:${port}`);
-    console.log(`> Environment: ${dev ? 'development' : 'production'}`);
-  });
-}).catch((ex) => {
-  console.error(ex.stack);
-  process.exit(1);
-});

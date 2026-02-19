@@ -15,6 +15,7 @@ import {
   DialogContent,
   Dialog
 } from '@material-ui/core'
+import FallbackError from '../FallbackError'
 
 interface State {
   idType: string
@@ -28,6 +29,7 @@ interface State {
   loading: boolean
   document: string
   openPreview: boolean
+  error: boolean
 }
 
 class ApplicationKYC extends React.Component<any, State> {
@@ -46,6 +48,7 @@ class ApplicationKYC extends React.Component<any, State> {
       loading: true,
       document: '',
       openPreview: false,
+      error: false
     }
   }
 
@@ -152,6 +155,7 @@ class ApplicationKYC extends React.Component<any, State> {
       }, 1500)
 
     } catch (err) {
+      this.setState({loading: false, error: true })
       alert('Error submitting KYC')
     }
   }
@@ -159,6 +163,7 @@ class ApplicationKYC extends React.Component<any, State> {
   verifyKYC = async (result: 'VERIFIED' | 'FAILED') => {
     const id = this.getApplicationId()
 
+    try {
     const res = await fetch(`/api/applications/${id}/kyc/complete`, {
       method: 'PUT',
       headers: {
@@ -184,9 +189,16 @@ class ApplicationKYC extends React.Component<any, State> {
     setTimeout(() => {
       window.location.href = '/application?id=' + id
     }, 1500)
+  
+}catch (err) {
+    this.setState({ loading: false, error: true })
+}
   }
 
   render() {
+    if (this.state.error) {
+  return <FallbackError />
+}
     const {
       idType,
       idNumber,

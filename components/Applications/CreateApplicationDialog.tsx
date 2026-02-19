@@ -10,6 +10,7 @@ import {
   Paper,
   Snackbar
 } from '@material-ui/core'
+import FallbackError from '../FallbackError'
 
 interface State {
   applicantName: string
@@ -23,6 +24,8 @@ interface State {
   success: boolean
   error: string
   fieldErrors: any
+  err: boolean
+  loading: boolean
 }
 
 class CreateApplicationDialog extends React.Component<any, State> {
@@ -37,7 +40,9 @@ class CreateApplicationDialog extends React.Component<any, State> {
     purpose: '',
     success: false,
     error: '',
-    fieldErrors: {}
+    fieldErrors: {},
+    err: false,
+    loading: true
   }
 
   handleChange = (name: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,11 +98,14 @@ class CreateApplicationDialog extends React.Component<any, State> {
         }
       }
     } catch (err) {
-      this.setState({ error: 'Server error' })
+      this.setState({ error: 'Server error', loading: false, err: true })
     }
   }
 
   render() {
+    if (this.state.err) {
+  return <FallbackError />
+}
     const fieldErrors = this.state.fieldErrors
 
     return (

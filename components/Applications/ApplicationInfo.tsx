@@ -12,6 +12,7 @@ import {
   MenuItem,
   CircularProgress
 } from '@material-ui/core'
+import FallbackError from '../FallbackError'
 
 interface State {
   address: string
@@ -22,6 +23,7 @@ interface State {
   error: string
   fieldErrors: any
   loading: boolean
+  err: boolean
 }
 
 class ApplicationInfo extends React.Component<any, State> {
@@ -33,7 +35,8 @@ class ApplicationInfo extends React.Component<any, State> {
     success: false,
     error: '',
     fieldErrors: {},
-    loading: false
+    loading: false,
+    err: false
   }
 
   getApplicationId() {
@@ -101,7 +104,7 @@ class ApplicationInfo extends React.Component<any, State> {
     } catch (err) {
       this.setState({
         error: 'Server error',
-        loading: false
+        loading: false, err: true
       })
     }
   }
@@ -111,6 +114,9 @@ class ApplicationInfo extends React.Component<any, State> {
   }
 
   render() {
+    if (this.state.err) {
+  return <FallbackError />
+}
     const { fieldErrors, loading } = this.state
 
     return (

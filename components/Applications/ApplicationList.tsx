@@ -14,12 +14,16 @@ import CreateApplicationDialog from './CreateApplicationDialog'
 interface State {
   applications: any[]
   open: boolean
+  error: boolean
+  loading: boolean
 }
 
 class ApplicationsList extends React.Component<{}, State> {
   state: State = {
     applications: [],
-    open: false
+    open: false,
+    error: false,
+    loading: true
   }
 
   componentDidMount() {
@@ -32,6 +36,7 @@ class ApplicationsList extends React.Component<{}, State> {
       const data = await res.json()
       this.setState({ applications: data })
     } catch (e) {
+        this.setState({loading:false, error: true })
       console.error('Failed to load applications', e)
     }
   }

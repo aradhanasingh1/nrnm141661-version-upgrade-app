@@ -13,6 +13,7 @@ import {
   ExpansionPanelDetails
 } from '@material-ui/core'
 import { ExpandMore } from '@material-ui/icons'
+import FallbackError from '../FallbackError'
 
 interface State {
   income: string
@@ -23,6 +24,7 @@ interface State {
   status: string
   success: boolean
   apiMessage: string
+  error: boolean
 }
 
 class ApplicationUnderwriting extends React.Component<any, State> {
@@ -37,7 +39,8 @@ class ApplicationUnderwriting extends React.Component<any, State> {
       role: 'AGENT',
       status: '',
       success: false,
-      apiMessage: ''
+      apiMessage: '',
+      error: false
     }
   }
 
@@ -59,7 +62,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
           loading: false
         })
       } catch (err) {
-        this.setState({ loading: false })
+        this.setState({ loading: false, error: true })
       }
     }
   }
@@ -113,7 +116,7 @@ class ApplicationUnderwriting extends React.Component<any, State> {
       }, 1500)
 
     } catch (err) {
-      this.setState({ loading: false })
+      this.setState({ loading: false, error: true })
       alert('Error submitting underwriting')
     }
   }
@@ -152,12 +155,15 @@ class ApplicationUnderwriting extends React.Component<any, State> {
       }, 1500)
 
     } catch (err) {
-      this.setState({ loading: false })
+      this.setState({ loading: false, error: true })
       alert('Error completing underwriting')
     }
   }
 
   render() {
+    if (this.state.error) {
+  return <FallbackError />
+}
     const {
       income,
       expenses,

@@ -5,7 +5,7 @@ import MainLayout from '../components/Layout/MainLayout'
 export default function ApplicationDetailPage() {
   return (
     <MainLayout title="Application Details">
-      <ApplicationDetail />
+          <ApplicationDetail />
     </MainLayout>
   )
 }

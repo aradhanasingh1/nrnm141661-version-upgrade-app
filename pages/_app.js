@@ -1,5 +1,6 @@
 import React from 'react'
 import CssBaseline from '@material-ui/core/CssBaseline'
+import ErrorBoundary from '../components/ErrorBoundary'
 
 export default class MyApp extends React.Component {
   componentDidMount() {
@@ -14,8 +15,10 @@ export default class MyApp extends React.Component {
     const { Component, pageProps } = this.props
     return (
       <>
+      <ErrorBoundary>
         <CssBaseline />
         <Component {...pageProps} />
+      </ErrorBoundary>
       </>
     )
   }

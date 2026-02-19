@@ -13,6 +13,7 @@ import {
   Divider,
   Chip
 } from '@material-ui/core'
+import FallbackError from '../FallbackError'
 
 interface State {
   role: string
@@ -23,6 +24,7 @@ interface State {
   success: boolean
   message: string
   decisionStatus: string
+  error: boolean
 }
 
 class ApplicationDecision extends React.Component<any, State> {
@@ -37,7 +39,8 @@ class ApplicationDecision extends React.Component<any, State> {
       rejectReason: '',
       success: false,
       message: '',
-      decisionStatus: ''
+      decisionStatus: '',
+      error: false
     }
   }
 
@@ -52,9 +55,11 @@ class ApplicationDecision extends React.Component<any, State> {
 
         this.setState({
           role: role || 'USER',
-          decisionStatus: app.decision?.status || ''
+          decisionStatus: app.decision?.status || '',
         })
-      } catch (err) {}
+      } catch (err) {
+      this.setState({ loading: false, error: true })
+    }
     }
   }
 
@@ -104,7 +109,7 @@ class ApplicationDecision extends React.Component<any, State> {
         window.location.href = '/application?id=' + id
       }, 1500)
     } catch (err) {
-      this.setState({ loading: false })
+      this.setState({ loading: false, error: true })
       alert('Error approving application')
     }
   }
@@ -154,12 +159,15 @@ class ApplicationDecision extends React.Component<any, State> {
         window.location.href = '/application?id=' + id
       }, 1500)
     } catch (err) {
-      this.setState({ loading: false })
+      this.setState({ loading: false, error: true })
       alert('Error rejecting application')
     }
   }
 
   render() {
+    if (this.state.error) {
+  return <FallbackError />
+}
     const {
       role,
       openRejectDialog,

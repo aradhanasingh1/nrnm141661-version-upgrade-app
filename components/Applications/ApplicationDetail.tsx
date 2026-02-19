@@ -18,12 +18,15 @@ import {
 import LockIcon from '@material-ui/icons/Lock'
 import CheckCircleIcon from '@material-ui/icons/CheckCircle'
 
+import FallbackError from '../FallbackError'
+
 
 interface State {
   app: any
   loading: boolean
   activeTab: number
   stepError: string
+  error: boolean
 }
 
 const steps = ['Info', 'KYC', 'Underwriting', 'Decision']
@@ -40,7 +43,8 @@ class ApplicationDetail extends React.Component<any, State> {
     app: null,
     loading: true,
     activeTab: 0,
-    stepError: ''
+    stepError: '',
+    error: false
   }
 
   async componentDidMount() {
@@ -55,14 +59,14 @@ class ApplicationDetail extends React.Component<any, State> {
     try {
       const res = await fetch(`/api/applications/${id}`)
       if (!res.ok) {
-        this.setState({ loading: false, app: null })
+        this.setState({ loading: false, app: null, error: true })
         return
       }
 
       const data = await res.json()
       this.setState({ app: data, loading: false })
-    } catch (error) {
-      this.setState({ loading: false, app: null })
+    } catch (err) {
+      this.setState({ loading: false, app: null, error: true })
     }
   }
 
@@ -128,6 +132,10 @@ handleStepClick = async (index: number) => {
 
 
   render() {
+    
+if (this.state.error) {
+  return <FallbackError />
+}
     const { app, loading } = this.state
 
     if (loading) {

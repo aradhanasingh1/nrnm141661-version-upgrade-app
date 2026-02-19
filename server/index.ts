@@ -1,30 +1,76 @@
-import express, { Request, Response } from 'express'
-import next from 'next'
-import bodyParser from 'body-parser'
-import cookieParser from 'cookie-parser'
+import path from 'path';
+process.chdir(path.join(__dirname, '..'));
 
-const dev = process.env.NODE_ENV !== 'production'
-const app = next({ dev })
-const handle = app.getRequestHandler()
+import express from 'express';
+import next from 'next';
+// import dotenv from 'dotenv';
+import cookieParser from 'cookie-parser';
+import { connect } from './services/mongodb';
 
-const PORT = 3000
+// Import routers directly
+import authRouter from './routes/auth';
+import apiRouter from './routes/api';
 
-app.prepare().then(() => {
-  const server = express()
+// dotenv.config();
 
-  server.use(bodyParser.json())
-  server.use(cookieParser())
+const port = process.env.PORT || 3000;
+const dev = process.env.NODE_ENV !== 'production';
 
-  // API routes
-  server.use('/api/auth', require('./routes/auth'))
+const app = next({ dev });
+const handle = app.getRequestHandler();
 
-  // Next.js page handling
-  server.get('*', (req: Request, res: Response) => {
-    return handle(req, res)
-  })
+app.prepare().then(async () => {
+  const server = express();
 
-  server.listen(PORT, (err?: any) => {
-    if (err) throw err
-    console.log(`> Ready on http://localhost:${PORT}`)
-  })
-})
+  // Middleware
+  server.use(express.json());
+  server.use(cookieParser());
+
+  // --- NEW: Global CORS + OPTIONS handling ---
+  server.use((req, res, next) => {
+    res.header('Access-Control-Allow-Origin', 'http://localhost:3000');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(200);
+    }
+    next();
+  });
+
+  // Health check
+  server.get('/health', (req, res) => {
+    res.json({ status: 'ok', env: process.env.NODE_ENV });
+  });
+
+  // Test DB connection
+  try {
+    const db = await connect();
+    console.log('✅ MongoDB connected:', db.databaseName);
+  } catch (err) {
+    console.error('❌ MongoDB connection failed:', err);
+  }
+
+  // --- IMPORTANT: Mount your API routes BEFORE Next handler ---
+  server.use('/auth', authRouter);
+  server.use('/api', apiRouter);
+
+  // Next.js page handling (catch‑all for everything else)
+  server.get('*', (req, res) => {
+    return handle(req, res);
+  });
+  server.post('*', (req, res) => {
+    return handle(req, res);
+  });
+  server.put('*', (req, res) => {
+    return handle(req, res);
+  });
+  server.delete('*', (req, res) => {
+    return handle(req, res);
+  });
+
+  server.listen(port, () => {
+    console.log(`> Ready on http://localhost:${port}`);
+  });
+});
+
+

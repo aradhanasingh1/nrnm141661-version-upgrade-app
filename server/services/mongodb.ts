@@ -1,18 +1,21 @@
-import { MongoClient, Db } from 'mongodb'
+import { MongoClient, Db } from "mongodb";
 
-const url = 'mongodb://localhost:27017'
-const dbName = 'legacy_app'
+const uri: string = "mongodb://localhost:27017"; // change if needed
 
-let db: Db | null = null
+// ✅ Add options here
+const client: MongoClient = new MongoClient(uri, {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+});
+
+let db: Db | null = null;
 
 export async function connect(): Promise<Db> {
-  if (db) return db
+  if (!db) {
+    await client.connect();
+    db = client.db("your_db_name"); // change if needed
+    console.log("MongoDB connected");
+  }
 
-  const client = await MongoClient.connect(url, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-  } as any)
-
-  db = client.db(dbName)
-  return db
+  return db;
 }

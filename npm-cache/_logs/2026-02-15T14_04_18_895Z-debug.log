@@ -1,0 +1,44 @@
+0 info it worked if it ends with ok
+1 verbose cli [
+1 verbose cli   'C:\\Program Files\\nodejs\\node.exe',
+1 verbose cli   'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js',
+1 verbose cli   'install',
+1 verbose cli   'material-ui@1.5.0',
+1 verbose cli   'react-jss@8.4.0'
+1 verbose cli ]
+2 info using npm@6.14.18
+3 info using node@v14.21.3
+4 verbose npm-session ae0719dd3c187b6d
+5 silly install loadCurrentTree
+6 silly install readLocalPackageData
+7 http fetch GET 200 https://registry.npmjs.org/material-ui 1009ms
+8 silly fetchPackageMetaData error for material-ui@1.5.0 No matching version found for material-ui@1.5.0.
+9 http fetch GET 304 https://registry.npmjs.org/react-jss 1058ms (from cache)
+10 http fetch GET 200 https://registry.npmjs.org/react-jss/-/react-jss-8.4.0.tgz 94ms
+11 silly pacote version manifest for react-jss@8.4.0 fetched in 1161ms
+12 timing stage:rollbackFailedOptional Completed in 1ms
+13 timing stage:runTopLevelLifecycles Completed in 4497ms
+14 verbose type version
+15 verbose stack material-ui: No matching version found for material-ui@1.5.0.
+15 verbose stack     at pickManifest (C:\Program Files\nodejs\node_modules\npm\node_modules\npm-pick-manifest\index.js:122:13)
+15 verbose stack     at C:\Program Files\nodejs\node_modules\npm\node_modules\pacote\lib\fetchers\registry\manifest.js:24:14
+15 verbose stack     at tryCatcher (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\util.js:16:23)
+15 verbose stack     at Promise._settlePromiseFromHandler (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\promise.js:547:31)
+15 verbose stack     at Promise._settlePromise (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\promise.js:604:18)
+15 verbose stack     at Promise._settlePromise0 (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\promise.js:649:10)
+15 verbose stack     at Promise._settlePromises (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\promise.js:729:18)
+15 verbose stack     at _drainQueueStep (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\async.js:93:12)
+15 verbose stack     at _drainQueue (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\async.js:86:9)
+15 verbose stack     at Async._drainQueues (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\async.js:102:5)
+15 verbose stack     at Immediate.Async.drainQueues [as _onImmediate] (C:\Program Files\nodejs\node_modules\npm\node_modules\bluebird\js\release\async.js:15:14)
+15 verbose stack     at processImmediate (internal/timers.js:464:21)
+16 verbose cwd C:\Users\V00554\Downloads\nrnm141661-version-upgrade-app
+17 verbose Windows_NT 10.0.22631
+18 verbose argv "C:\\Program Files\\nodejs\\node.exe" "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js" "install" "material-ui@1.5.0" "react-jss@8.4.0"
+19 verbose node v14.21.3
+20 verbose npm  v6.14.18
+21 error code ETARGET
+22 error notarget No matching version found for material-ui@1.5.0.
+23 error notarget In most cases you or one of your dependencies are requesting
+23 error notarget a package version that doesn't exist.
+24 verbose exit [ 1, true ]

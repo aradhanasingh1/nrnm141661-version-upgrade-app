@@ -1,18 +1,16 @@
 {
   "compilerOptions": {
-    "target": "es2017",
-    "module": "commonjs",
-    "jsx": "react",
+    "target": "es5",
+    "lib": ["dom", "es6"],
+    "jsx": "preserve",
+    "module": "esnext",
+    "moduleResolution": "node",
     "strict": false,
     "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "allowJs": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": [
-    "components/**/*",
-    "pages/**/*",
-    "server/**/*"
-  ]
+  "exclude": ["node_modules"]
 }

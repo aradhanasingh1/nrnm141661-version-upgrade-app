@@ -27,6 +27,8 @@
     "react": "16.14.0",
     "react-dom": "16.14.0",
     "react-jss": "8.6.1",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
     "ws": "7.2.3",
     "zod": "1.11.17"
   },

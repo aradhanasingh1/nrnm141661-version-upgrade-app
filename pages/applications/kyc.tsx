@@ -32,7 +32,7 @@ class KYCPage extends React.Component {
       state: "",
       pincode: "",
       verificationResult: "Verified",
-      kycStatus: "",
+      kycResult: "",
       selectedFile: null,
       submitting: false,
       loading: false,
@@ -41,10 +41,45 @@ class KYCPage extends React.Component {
     this.fileInput = null;
   }
 
-  componentDidMount() {
+  async componentDidMount() {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("id") || "";
-    this.setState({ id });
+
+    if (!id || id.length !== 24) {
+      alert("Invalid application ID");
+      Router.push("/applications");
+      return;
+    }
+
+    this.setState({ id, loading: true });
+
+    try {
+      const res = await fetch(`/api/applications?id=${id}`);
+      const data = await res.json();
+
+      if (!res.ok || !data.data) {
+        alert("Application not found");
+        Router.push("/applications");
+        return;
+      }
+
+      const app = data.data;
+
+      // 🚨 STAGE GUARD
+      if (app.currentStage !== "KYC") {
+        alert("You must complete Info stage first.");
+        Router.push(`/applications/detail?id=${id}`);
+        return;
+      }
+
+      this.setState({
+        appStage: app.currentStage,
+        loading: false,
+      });
+    } catch (err) {
+      alert("Failed to load application");
+      Router.push("/applications");
+    }
   }
 
   handleFileChange = (event) => {
@@ -85,6 +120,7 @@ class KYCPage extends React.Component {
         });
     }
   };
+
   handleSubmit = async () => {
     const {
       id,
@@ -127,8 +163,16 @@ class KYCPage extends React.Component {
 
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error);
-      alert(data.message);
+      if (!res.ok) {
+        if (data && data.error && data.error.message) {
+          alert(data.error.message);
+        } else {
+          alert("KYC submission failed");
+        }
+        return;
+      }
+
+      alert("KYC submitted successfully");
 
       // Navigate without router
       window.location.href = `/applications/detail?id=${id}`;

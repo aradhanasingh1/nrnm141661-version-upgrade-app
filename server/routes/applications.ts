@@ -4,269 +4,378 @@ import { connect } from "../services/mongodb";
 import upload from "../middleware/multerConfig";
 
 const router = express.Router();
+/**
+ * @swagger
+ * /api/applications:
+ *   get:
+ *     summary: Get all applications
+ *     tags: [Applications]
+ *     responses:
+ *       200:
+ *         description: Applications fetched successfully
+ */
 
 /**
- * ===============================
- * GET all applications OR single
- * ===============================
+ * ===================================================
+ * 📝 Save Audit Log
+ * ===================================================
+ */
+async function saveAudit(
+  db: any,
+  appId: string,
+  action: string,
+  actor: string,
+  fromStage: string,
+  toStage: string,
+  extra: any = {},
+) {
+  await db.collection("audit_logs").insertOne({
+    appId: new ObjectId(appId),
+    action,
+    fromStage,
+    toStage,
+    actor,
+    timestamp: new Date(),
+    ...extra,
+  });
+}
+
+/**
+ * ===================================================
+ * 🔄 AUTO-AUDIT DISPATCHER
+ * ===================================================
+ */
+const AUDIT_MESSAGES: any = {
+  Info: "Info Completed",
+
+  // KYC
+  "KYC-Pending": "KYC Submitted",
+  KYC: "KYC In Progress",
+
+  "KYC Approved": "KYC Approved",
+  "KYC Rejected": "KYC Rejected",
+
+  // Underwriting
+  Underwriting: "Underwriting Completed",
+
+  // Final decision
+  Decision: "Final Decision Completed",
+  Approved: "Final Decision Approved",
+  Rejected: "Final Decision Rejected",
+};
+
+async function pushAudit(db: any, app: any, toStage: string, extra: any = {}) {
+  const action = AUDIT_MESSAGES[toStage] || `Moved to ${toStage}`;
+  await saveAudit(
+    db,
+    String(app._id),
+    action,
+    app.createdUsername,
+    app.currentStage || "N/A",
+    toStage,
+    extra,
+  );
+}
+
+/**
+ * ===================================================
+ * 🎯 Error Helper
+ * ===================================================
+ */
+const sendError = (
+  res: Response,
+  status: number,
+  code: string,
+  message: string,
+  extra: any = {},
+) => {
+  return res.status(status).json({
+    success: false,
+    error: { code, message, ...extra },
+  });
+};
+function isValidObjectId(id: any) {
+  return ObjectId.isValid(id) && String(new ObjectId(id)) === id;
+}
+
+/**
+ * ===================================================
+ * GET Application(s)
+ * ===================================================
  */
 router.get("/", async (req: Request, res: Response) => {
   try {
     const db = await connect();
-    const appsCollection = db.collection("applications");
+    const collection = db.collection("applications");
 
+    // ================================
+    // GET BY ID
+    // ================================
     if (req.query.id) {
-      const app = await appsCollection.findOne({
-        _id: new ObjectId(req.query.id as string),
-      });
+      const appId = req.query.id as string;
 
-      if (!app) {
-        return res.status(404).json({ error: "Application not found" });
+      if (!isValidObjectId(appId)) {
+        return res.status(400).json({
+          success: false,
+          error: { code: "INVALID_ID", message: "Invalid application ID" },
+        });
       }
 
-      return res.json(app);
+      const appData = await collection.findOne({
+        _id: new ObjectId(appId),
+      });
+
+      if (!appData) {
+        return res.status(404).json({
+          success: false,
+          error: { code: "NOT_FOUND", message: "Application not found" },
+        });
+      }
+
+      // -----------------------------------------
+      // Fetch created user details SAFELY
+      // -----------------------------------------
+      let user = null;
+
+      if (appData.createdBy && isValidObjectId(appData.createdBy)) {
+        user = await db
+          .collection("users")
+          .findOne({ _id: new ObjectId(appData.createdBy) });
+      }
+
+      // -----------------------------------------
+      // Return final enriched object
+      // -----------------------------------------
+      return res.json({
+        success: true,
+        data: {
+          ...appData,
+          createdUsername: user?.username || null,
+          createdUserRole: user?.role || null,
+          createdUserEmail: user?.email || null,
+        },
+      });
     }
 
-    const apps = await appsCollection.find({}).toArray();
-    return res.json(apps);
+    // ================================
+    // GET ALL APPLICATIONS
+    // ================================
+    const apps = await collection.find({}).toArray();
+    return res.json({ success: true, data: apps });
   } catch (err) {
-    console.error("Error fetching applications:", err);
-    return res.status(500).json({ error: "Server error" });
+    console.error("Server error:", err);
+    return res.status(500).json({
+      success: false,
+      error: { code: "SERVER_ERROR", message: "Internal server error" },
+    });
   }
 });
+/**
+ * @swagger
+ * /api/applications:
+ *   post:
+ *     summary: Create new application
+ *     tags: [Applications]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *     responses:
+ *       200:
+ *         description: Application created
+ */
 
 /**
- * ===============================
- * CREATE application
- * ===============================
+ * ===================================================
+ * CREATE Application
+ * ===================================================
  */
 router.post("/", async (req: Request, res: Response) => {
   try {
     const db = await connect();
-    const appsCollection = db.collection("applications");
 
     const newApp = {
       ...req.body,
-      currentStage: req.body.currentStage || "Info",
-      currentStatus: req.body.currentStatus || "In Progress",
-      createdBy: req.body.createdBy || "user",
-      createdUsername: req.body.createdUsername || "unknown", // exact username
-
+      currentStage: "Info",
+      currentStatus: "In Progress",
+      createdBy: req.body.createdBy,
+      createdUsername: req.body.createdUsername,
+      createdUserRole: req.body.createdUserRole,
       createdAt: new Date(),
     };
 
-    const result = await appsCollection.insertOne(newApp);
+    const result = await db.collection("applications").insertOne(newApp);
 
-    return res.status(201).json({
-      message: "Application created successfully",
+    await saveAudit(
+      db,
+      result.insertedId.toString(),
+      "Create Application",
+      newApp.createdUsername,
+      "N/A",
+      "Info",
+    );
+
+    return res.json({
+      success: true,
       insertedId: result.insertedId,
     });
   } catch (err) {
-    console.error("Error creating application:", err);
-    return res.status(500).json({ error: "Server error" });
+    console.error(err);
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
 /**
- * ===============================
- * UPDATE full application
- * ===============================
+ * @swagger
+ * /api/applications/{id}/info:
+ *   put:
+ *     summary: Move application from Info to KYC
+ *     tags: [Applications]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Moved to KYC
  */
-router.put("/:id", async (req: Request, res: Response) => {
+
+/**
+ * ===================================================
+ * INFO → KYC
+ * ===================================================
+ */
+router.put("/:id/info", async (req: Request, res: Response) => {
   try {
     const db = await connect();
-    const appsCollection = db.collection("applications");
+    const id = req.params.id;
 
-    const result = await appsCollection.updateOne(
-      { _id: new ObjectId(req.params.id) },
+    const app = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) });
+
+    if (!app) return sendError(res, 404, "NOT_FOUND", "Application not found");
+
+    if (app.currentStage !== "Info")
+      return sendError(res, 400, "STAGE_MISMATCH", "Invalid stage transition");
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
       {
         $set: {
           ...req.body,
-          updatedAt: new Date(), // ✅ CORRECT
-        },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Application not found" });
-    }
-
-    return res.json({ message: "Application updated successfully" });
-  } catch (err) {
-    console.error("Error updating application:", err);
-    return res.status(500).json({ error: "Server error" });
-  }
-});
-
-/**
- * ===============================
- * UPDATE stage + status only
- * ===============================
- */
-router.patch("/:id/stage", async (req: Request, res: Response) => {
-  try {
-    const db = await connect();
-    const appsCollection = db.collection("applications");
-
-    const { currentStage, currentStatus } = req.body;
-
-    const result = await appsCollection.updateOne(
-      { _id: new ObjectId(req.params.id) },
-      {
-        $set: {
-          currentStage,
-          currentStatus,
+          currentStage: "KYC",
+          currentStatus: "In Progress",
           updatedAt: new Date(),
         },
       },
     );
 
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Application not found" });
-    }
+    await pushAudit(db, app, "KYC");
 
-    return res.json({ message: "Stage updated successfully" });
+    return res.json({ success: true, message: "Moved to KYC" });
   } catch (err) {
-    console.error("Error updating stage:", err);
-    return res.status(500).json({ error: "Server error" });
+    console.error(err);
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
+/**
+ * @swagger
+ * /api/applications/kyc/submit:
+ *   put:
+ *     summary: Submit KYC details
+ *     tags: [Applications]
+ *     parameters:
+ *       - in: query
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: KYC submitted
+ */
 
 /**
- * ===============================
- * UPDATE Info & Move to KYC
- * ===============================
+ * ===================================================
+ * KYC SUBMIT
+ * ===================================================
  */
-router.put("/:id/info", async (req: Request, res: Response) => {
+router.put("/kyc/submit", upload.single("document"), async (req, res) => {
   try {
     const db = await connect();
-    const appsCollection = db.collection("applications");
+    const id = req.query.id as string;
 
-    const updateData = {
-      ...req.body,
-      currentStage: "KYC",
-      currentStatus: "In Progress",
-      updatedAt: new Date(),
-    };
+    if (!id)
+      return sendError(res, 400, "BAD_REQUEST", "Application ID required");
 
-    const result = await appsCollection.updateOne(
-      { _id: new ObjectId(req.params.id) },
-      { $set: updateData },
+    const app = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) });
+
+    if (!app) return sendError(res, 404, "NOT_FOUND", "Application not found");
+
+    if (app.currentStage !== "KYC")
+      return sendError(res, 400, "STAGE_MISMATCH", "Complete Info first");
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          kycDetails: req.body,
+          currentStatus: "Pending Admin Approval",
+          updatedAt: new Date(),
+        },
+      },
     );
 
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Application not found" });
-    }
+    await pushAudit(db, app, "KYC-Pending");
 
-    return res.json({ message: "Info updated successfully" });
+    return res.json({ success: true });
   } catch (err) {
-    console.error("Error updating info:", err);
-    return res.status(500).json({ error: "Server error" });
+    console.error(err);
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
+/**
+ * @swagger
+ * /api/applications/kyc/complete:
+ *   put:
+ *     summary: Complete KYC and move to Underwriting
+ *     tags: [Applications]
+ *     parameters:
+ *       - in: query
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: KYC completed
+ */
 
 /**
- * ===============================
- * SUBMIT KYC (with file upload)
- * ===============================
+ * ===================================================
+ * KYC COMPLETE → Underwriting
+ * ===================================================
  */
-router.put(
-  "/kyc/submit",
-  upload.single("document"),
-  async (req: Request, res: Response) => {
-    try {
-      const db = await connect();
-      const appsCollection = db.collection("applications");
-
-      const id = req.query.id as string;
-      const { verificationResult } = req.body;
-
-      if (!id) {
-        return res.status(400).json({ error: "Application ID is required" });
-      }
-
-      if (!verificationResult) {
-        return res.status(400).json({ error: "Verification result required" });
-      }
-
-      const fileData = req.file
-        ? {
-            filename: req.file.filename,
-            originalname: req.file.originalname,
-            path: req.file.path,
-          }
-        : null;
-
-      // 👇 SELF FAILED CASE
-      if (verificationResult === "Failed") {
-        await appsCollection.updateOne(
-          { _id: new ObjectId(id) },
-          {
-            $set: {
-              currentStage: "KYC",
-              currentStatus: "Self Verification Failed",
-              updatedAt: new Date(),
-            },
-          },
-        );
-
-        return res.json({ message: "Self verification failed." });
-      }
-
-      // 👇 SELF VERIFIED → SEND TO ADMIN
-      const updateData = {
-        kycDetails: {
-          idType: req.body.idType,
-          idNumber: req.body.idNumber,
-          address: req.body.address,
-          document: fileData,
-        },
-        verificationStatus: verificationResult, // <---- ADD THIS
-        currentStage: "KYC",
-        currentStatus: "Pending Admin Approval",
-        rejectionReason: null,
-        updatedAt: new Date(),
-        submittedBy: "user", // <-- ADD THIS (who submitted KYC)
-      };
-
-      await appsCollection.updateOne(
-        { _id: new ObjectId(id) },
-        { $set: updateData },
-      );
-
-      return res.json({
-        message: "KYC submitted. Waiting for admin approval.",
-      });
-    } catch (err) {
-      console.error("KYC Submit Error:", err);
-      return res.status(500).json({ error: "Server error" });
-    }
-  },
-);
-
-/**
- * ===============================
- * COMPLETE KYC
- * ===============================
- */
-router.put("/kyc/complete", async (req: Request, res: Response) => {
+router.put("/kyc/complete", async (req, res) => {
   try {
     const db = await connect();
-    const appsCollection = db.collection("applications");
-
     const id = req.query.id as string;
     const { result, rejectionReason } = req.body;
 
-    if (!id) {
-      return res.status(400).json({ error: "Application ID is required" });
-    }
+    const app = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) });
 
-    if (!result) {
-      return res.status(400).json({ error: "Result is required" });
-    }
+    if (!app) return sendError(res, 404, "NOT_FOUND", "Application not found");
 
-    // 👇 APPROVED
     if (result === "Approved" || result === "Verified") {
-      await appsCollection.updateOne(
+      await db.collection("applications").updateOne(
         { _id: new ObjectId(id) },
         {
           $set: {
@@ -278,188 +387,177 @@ router.put("/kyc/complete", async (req: Request, res: Response) => {
         },
       );
 
-      return res.json({ message: "KYC approved successfully" });
+      await pushAudit(db, app, "KYC Approved");
+      return res.json({ success: true });
     }
 
-    // 👇 REJECTED (Reason Mandatory)
-    if (!rejectionReason) {
-      return res.status(400).json({ error: "Rejection reason is mandatory" });
-    }
+    if (!rejectionReason)
+      return sendError(res, 400, "BAD_REQUEST", "Rejection reason required");
 
-    await appsCollection.updateOne(
+    await db.collection("applications").updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
-          currentStage: "KYC",
           currentStatus: "KYC Rejected",
-          kycResult: "Rejected",
           rejectionReason,
+          kycResult: "Approved",
           updatedAt: new Date(),
         },
       },
     );
 
-    return res.json({ message: "KYC rejected successfully" });
-  } catch (err) {
-    console.error("KYC Complete Error:", err);
-    return res.status(500).json({ error: "Server error" });
-  }
-});
-router.put("/:id/underwriting/start", async (req: Request, res: Response) => {
-  const db = await connect();
-  await db.collection("applications").updateOne(
-    { _id: new ObjectId(req.params.id) },
-    {
-      $set: {
-        currentStage: "Underwriting",
-        currentStatus: "In Progress",
-        updatedAt: new Date(),
-      },
-    },
-  );
-  res.json({ message: "Underwriting started" });
-});
+    await pushAudit(db, app, "KYC Rejected", { rejectionReason });
 
-// Complete Underwriting
-router.put(
-  "/:id/underwriting/complete",
-  async (req: Request, res: Response) => {
-    try {
-      const db = await connect();
-      const { decision, riskScore, monthlyIncome, loanAmount } = req.body;
-
-      if (!decision || !riskScore)
-        return res
-          .status(400)
-          .json({ error: "Decision and riskScore required" });
-
-      const updateData = {
-        underwriting: { monthlyIncome, loanAmount, riskScore, decision },
-        currentStage: "Decision", // next stage
-        currentStatus: "In Progress", // always in progress at Decision
-        updatedAt: new Date(),
-      };
-
-      const result = await db
-        .collection("applications")
-        .updateOne({ _id: new ObjectId(req.params.id) }, { $set: updateData });
-
-      if (result.matchedCount === 0)
-        return res.status(404).json({ error: "Application not found" });
-
-      res.json({ message: "Underwriting completed successfully" });
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: "Server error" });
-    }
-  },
-);
-
-// Approve KYC
-router.patch("/:id/approve", async (req, res) => {
-  try {
-    const db = await connect();
-    const result = await db.collection("applications").updateOne(
-      { _id: new ObjectId(req.params.id) },
-      {
-        $set: {
-          currentStage: "Underwriting", // move stage forward
-          currentStatus: "In Progress", // top-level status
-          kycStatus: "Approved", // new field for KYC card
-          updatedAt: new Date(),
-        },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Application not found" });
-    }
-
-    res.json({ message: "KYC approved, moved to Underwriting" });
+    return res.json({ success: true });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Server error" });
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
+/**
+ * @swagger
+ * /api/applications/{id}/underwriting/complete:
+ *   put:
+ *     summary: Complete underwriting and move to Decision
+ *     tags: [Applications]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Underwriting completed
+ */
 
-// Reject KYC
-router.patch("/:id/reject", async (req, res) => {
+/**
+ * ===================================================
+ * UNDERWRITING COMPLETE → Decision
+ * ===================================================
+ */
+router.put("/:id/underwriting/complete", async (req, res) => {
   try {
     const db = await connect();
-    const result = await db.collection("applications").updateOne(
-      { _id: new ObjectId(req.params.id) },
+    const id = req.params.id;
+    const { decision, riskScore, monthlyIncome, loanAmount } = req.body;
+
+    const app = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) });
+
+    if (!app) return sendError(res, 404, "NOT_FOUND", "Application not found");
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
       {
         $set: {
-          currentStage: "KYC", // stay in KYC
-          currentStatus: "Rejected", // top-level status
-          kycStatus: "Rejected", // new field for KYC card
+          underwriting: { monthlyIncome, loanAmount, riskScore, decision },
+          currentStage: "Decision",
+          currentStatus: "In Progress",
           updatedAt: new Date(),
         },
       },
     );
 
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Application not found" });
-    }
+    await pushAudit(db, app, "Decision", { decision });
 
-    res.json({ message: "KYC rejected" });
+    return res.json({ success: true });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Server error" });
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
-// POST /applications/:id/decision/approve
-router.post("/:id/decision/approve", async (req: Request, res: Response) => {
+/**
+ * @swagger
+ * /api/applications/{id}/decision/approve:
+ *   post:
+ *     summary: Approve final decision
+ *     tags: [Applications]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Application approved
+ */
+
+/**
+ * ===================================================
+ * FINAL DECISION APPROVE
+ * ===================================================
+ */
+router.post("/:id/decision/approve", async (req, res) => {
   try {
+    const db = await connect();
+    const id = req.params.id;
     const { reason } = req.body;
-    if (!reason) return res.status(400).json({ error: "Reason is required" });
 
-    const db = await connect();
-    const result = await db.collection("applications").updateOne(
-      { _id: new ObjectId(req.params.id) },
+    const app = await db
+      .collection("applications")
+      .findOne({ _id: new ObjectId(id) });
+
+    if (!app) return sendError(res, 404, "NOT_FOUND", "Application not found");
+
+    await db.collection("applications").updateOne(
+      { _id: new ObjectId(id) },
       {
         $set: {
-          "underwriting.currentStatus": "Approved",
           "decision.status": "Approved",
           "decision.reason": reason,
+          currentStatus: "Approved",
           updatedAt: new Date(),
         },
       },
     );
 
-    if (result.matchedCount === 0)
-      return res.status(404).json({ error: "Application not found" });
-    res.json({ message: "Application approved successfully" });
+    await pushAudit(db, app, "Approved", { reason });
+
+    return res.json({ success: true });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Server error" });
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
-// POST /applications/:id/decision/reject
-router.post("/:id/decision/reject", async (req: Request, res: Response) => {
+/**
+ * @swagger
+ * /api/applications/{id}/audit:
+ *   get:
+ *     summary: Get audit trail
+ *     tags: [Audit]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Audit logs fetched
+ */
+
+/**
+ * ===================================================
+ * GET AUDIT LOGS
+ * ===================================================
+ */
+router.get("/:id/audit", async (req: Request, res: Response) => {
   try {
-    const { reason } = req.body;
-    if (!reason) return res.status(400).json({ error: "Reason is required" });
-
     const db = await connect();
-    const result = await db.collection("applications").updateOne(
-      { _id: new ObjectId(req.params.id) },
-      {
-        $set: {
-          "underwriting.currentStatus": "Rejected",
-          "decision.status": "Rejected",
-          "decision.reason": reason,
-          updatedAt: new Date(),
-        },
-      },
-    );
 
-    if (result.matchedCount === 0)
-      return res.status(404).json({ error: "Application not found" });
-    res.json({ message: "Application rejected successfully" });
+    const logs = await db
+      .collection("audit_logs")
+      .find({ appId: new ObjectId(req.params.id) })
+      .sort({ timestamp: 1 })
+      .toArray();
+
+    return res.json({ success: true, data: logs });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Server error" });
+    return sendError(res, 500, "SERVER_ERROR", "Server error");
   }
 });
 

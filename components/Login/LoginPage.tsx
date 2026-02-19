@@ -34,11 +34,17 @@ const LoginPage = () => {
       if (response.ok) {
         console.log("Login success:", data);
 
-        // Save token + role
+        // Save token + role first
         localStorage.setItem("token", data.token);
         localStorage.setItem("role", data.role);
 
-        // Redirect to dashboard
+        // VERY IMPORTANT — save the actual user too
+        if (data.user) {
+          localStorage.setItem("user", JSON.stringify(data.user));
+        } else {
+          console.warn("⚠️ Backend did NOT return user object!");
+        }
+
         window.location.href = "/dashboard";
       } else {
         setError(data.error || "Login failed");
@@ -68,13 +74,19 @@ const LoginPage = () => {
             textAlign: "center",
           }}
         >
-          <img src="/static/logo.png" alt="Company Logo" width={150} height={50} />
+          <img
+            src="/static/logo.png"
+            alt="Company Logo"
+            width={150}
+            height={50}
+          />
           <Typography variant="h5" style={{ marginTop: 24 }}>
             Welcome to...
           </Typography>
           <Typography variant="body1" style={{ marginTop: 16 }}>
-            We’re thrilled to have you here. Stay up to date with the latest enhancements,
-            notices, and tips to make your onboarding experience smooth and seamless.
+            We’re thrilled to have you here. Stay up to date with the latest
+            enhancements, notices, and tips to make your onboarding experience
+            smooth and seamless.
           </Typography>
         </Grid>
 
@@ -90,7 +102,10 @@ const LoginPage = () => {
             padding: 32,
           }}
         >
-          <Paper style={{ padding: 32, width: "100%", maxWidth: 400 }} elevation={3}>
+          <Paper
+            style={{ padding: 32, width: "100%", maxWidth: 400 }}
+            elevation={3}
+          >
             <Typography variant="h5" style={{ marginBottom: 8 }}>
               Login
             </Typography>

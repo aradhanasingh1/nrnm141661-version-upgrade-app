@@ -38,7 +38,7 @@ class ApplicationsPage extends React.Component {
       const res = await fetch("/api/applications");
       if (!res.ok) throw new Error("Failed to fetch applications");
       const data = await res.json();
-      this.setState({ apps: data, loading: false });
+      this.setState({ apps: data.data || [], loading: false });
     } catch (err) {
       console.error("Error loading applications:", err);
       this.setState({ loading: false });
@@ -65,14 +65,15 @@ class ApplicationsPage extends React.Component {
   render() {
     const { apps, search, loading, page, rowsPerPage } = this.state;
 
-// Sort newest → oldest
-const sortedApps = [...apps].sort(
-  (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)
-);
+    // Sort newest → oldest
+    const sortedApps = [...apps].sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt) -
+        new Date(a.updatedAt || a.createdAt),
+    );
 
-// Filter apps
-const filteredApps = sortedApps.filter(
-
+    // Filter apps
+    const filteredApps = sortedApps.filter(
       (app) =>
         (app.name || "").toLowerCase().includes(search.toLowerCase()) ||
         (app.email || "").toLowerCase().includes(search.toLowerCase()) ||

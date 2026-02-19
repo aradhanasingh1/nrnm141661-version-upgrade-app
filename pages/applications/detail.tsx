@@ -18,8 +18,11 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  StepButton,
 } from "@material-ui/core";
 import Router from "next/router";
+import CheckCircleIcon from "@material-ui/icons/CheckCircle";
+import LockIcon from "@material-ui/icons/Lock";
 
 const steps = ["Info", "KYC", "Underwriting", "Decision"];
 
@@ -44,13 +47,30 @@ export default function ApplicationDetail() {
   // Fetch application
   useEffect(() => {
     if (id) {
-      fetch("/api/applications?id=" + id)
-        .then((res) => res.json())
-        .then((data) => {
-          setApp(data);
-          setLoading(false);
-        })
-        .catch(() => setLoading(false));
+      const loadData = async () => {
+        try {
+          // Fetch application
+          const res = await fetch(`/api/applications?id=${id}`);
+          const json = await res.json();
+
+          let appData = json.data;
+
+          // Fetch audit trail
+          const auditRes = await fetch(`/api/applications/${id}/audit`);
+          const auditJson = await auditRes.json();
+
+          // Attach audit trail
+          appData.auditTrail = auditJson.data;
+
+          setApp(appData);
+        } catch (err) {
+          console.error(err);
+        }
+
+        setLoading(false);
+      };
+
+      loadData();
     }
   }, [id]);
 
@@ -66,23 +86,34 @@ export default function ApplicationDetail() {
       switch (app.currentStage) {
         case "Info":
           // Info stage always goes to KYC
-          nextPage = "kyc";
+          nextPage = "info";
           break;
 
         case "KYC":
-          // KYC must be approved to continue
-          if (app.kycResult === "Rejected") {
-            alert("KYC is rejected. Cannot proceed.");
-            return;
-          } else if (app.kycResult !== "Approved") {
-            alert("KYC is not approved by admin yet.");
+          // If KYC rejected → block
+          if (app.currentStatus === "KYC Rejected") {
+            alert("KYC was rejected. Please contact support.");
             return;
           }
 
-          // Optional: call backend to mark KYC as approved (if needed)
-          // await fetch(`/applications/${id}/approve`, { method: "PATCH" });
+          // If waiting for admin approval
+          if (app.currentStatus === "Pending Admin Approval") {
+            alert("KYC submitted. Waiting for admin approval.");
+            return;
+          }
 
-          nextPage = "underwriting";
+          // If KYC still in progress → open KYC page
+          if (app.currentStatus === "In Progress") {
+            nextPage = "kyc";
+            break;
+          }
+
+          // If KYC approved → move to underwriting
+          if (app.currentStatus === "KYC Approved") {
+            nextPage = "underwriting";
+            break;
+          }
+
           break;
 
         case "Underwriting":
@@ -420,14 +451,188 @@ export default function ApplicationDetail() {
             </CardContent>
           </Card>
         )}
+        {/* AUDIT TRAIL */}
+        {/* AUDIT TRAIL – Horizontal Curved Timeline */}
+        {/* AUDIT TRAIL – CLEAN PROFESSIONAL TIMELINE */}
+        {app.auditTrail && app.auditTrail.length > 0 && (
+          <Card style={{ marginBottom: 30, padding: 20 }}>
+            <CardContent>
+              <Typography variant="h6" style={{ marginBottom: 20 }}>
+                Audit Trail
+              </Typography>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  position: "relative",
+                  flexWrap: "nowrap",
+                }}
+              >
+                {app.auditTrail.map((log, index) => {
+                  const isEven = index % 2 === 0; // For zigzag: up/down
+                  return (
+                    <React.Fragment key={index}>
+                      {/* Circle + label container */}
+                      <div
+                        style={{
+                          textAlign: "center",
+                          minWidth: 120,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          marginBottom: isEven ? 0 : 30, // Zigzag offset
+                          marginTop: isEven ? 30 : 0,
+                          position: "relative",
+                          zIndex: 1,
+                        }}
+                      >
+                        {/* Circle */}
+                        <div
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: "50%",
+                            backgroundColor: "#42a5f5",
+                            color: "#fff",
+                            display: "flex",
+                            justifyContent: "center",
+                            alignItems: "center",
+                            fontSize: 14,
+                            fontWeight: "bold",
+                            margin: "0 auto",
+                          }}
+                        >
+                          {/* Replace number with first 3 letters of action or empty */}
+                          {log.action
+                            .split(" ")
+                            .map((w) => w[0])
+                            .join("")
+                            .toUpperCase()}
+                        </div>
+
+                        {/* Label under circle */}
+                        <div style={{ marginTop: 8 }}>
+                          <Typography
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "bold",
+                              color: "#333",
+                              textAlign: "center",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {log.action}
+                          </Typography>
+                          <Typography
+                            style={{
+                              fontSize: 10,
+                              color: "#555",
+                              textAlign: "center",
+                            }}
+                          >
+                            By: {app.createdBy}
+                          </Typography>
+                          <Typography
+                            style={{
+                              fontSize: 10,
+                              color: "#555",
+                              textAlign: "center",
+                            }}
+                          >
+                            {new Date(log.timestamp).toLocaleString()}
+                          </Typography>
+                        </div>
+                      </div>
+
+                      {/* Connector line */}
+                      {index !== app.auditTrail.length - 1 && (
+                        <div
+                          style={{
+                            flex: 1,
+                            height: 2,
+                            backgroundColor: "#90caf9",
+                            alignSelf: "center",
+                            margin: "0 -5px",
+                          }}
+                        ></div>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stepper */}
-        <Stepper activeStep={activeStep} alternativeLabel>
+        {/* <Stepper activeStep={activeStep} alternativeLabel>
           {steps.map((label) => (
             <Step key={label}>
               <StepLabel>{label}</StepLabel>
             </Step>
           ))}
+        </Stepper> */}
+
+        <Stepper activeStep={activeStep} alternativeLabel>
+          {steps.map((label, index) => {
+            const isCompleted = index < activeStep; // stages already done
+            const isCurrent = index === activeStep; // current stage
+            const isFuture = index > activeStep; // future stages
+
+            return (
+              <Step key={label}>
+                <StepLabel
+                  StepIconComponent={() => {
+                    if (isCompleted) {
+                      return <CheckCircleIcon style={{ color: "green" }} />;
+                    } else if (isFuture) {
+                      return <LockIcon style={{ color: "gray" }} />;
+                    } else {
+                      // current stage
+                      return (
+                        <div
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: "50%",
+                            backgroundColor: "#1976d2",
+                            color: "#fff",
+                            display: "flex",
+                            justifyContent: "center",
+                            alignItems: "center",
+                            fontSize: 12,
+                          }}
+                        >
+                          {index + 1}
+                        </div>
+                      );
+                    }
+                  }}
+                  onClick={() => {
+                    if (!isCurrent) {
+                      alert(
+                        `You are currently in the "${app.currentStage}" stage. Cannot access "${label}" yet.`,
+                      );
+                    } else {
+                      // optional: refresh or go to current stage page
+                      const stepPageMap = {
+                        0: "info",
+                        1: "kyc",
+                        2: "underwriting",
+                        3: "decision",
+                      };
+                      const nextPage = stepPageMap[index];
+                      window.location.href = `/applications/${nextPage}?id=${app._id}`;
+                    }
+                  }}
+                >
+                  {label}
+                </StepLabel>
+              </Step>
+            );
+          })}
         </Stepper>
 
         {/* Decision Card (once decision is made) */}
@@ -586,10 +791,11 @@ export default function ApplicationDetail() {
           {/* Show Continue button if:
     1. App created by admin
     2. App created by user AND NOT waiting for KYC/Decision approval */}
-          {(isAdmin && app.createdBy === "admin") || // admin can continue only for admin-created apps
+          {(isAdmin && app.createdBy === "Admin") || // admin can continue only for admin-created apps
           (!isAdmin &&
-            app.createdBy === "user" &&
-            app.currentStatus !== "Pending Admin Approval" && app.currentStage !== "Decision") ? (
+            app.createdBy === "User" &&
+            app.currentStatus !== "Pending Admin Approval" &&
+            app.currentStage !== "Decision") ? (
             <Button
               variant="contained"
               color="primary"

@@ -29,26 +29,35 @@ export default function AddApplication() {
     setFormData({ ...formData, [name]: value });
   };
 
-  // Submit form
   const handleSubmit = async () => {
     try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+
+      const payload = {
+        ...formData,
+        createdBy: user.role,
+        createdUsername: user.username,
+        createdUserRole: user.role,
+      };
+
       const res = await fetch("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
+      console.log("PAYLOAD:", payload); // <-- TEMP DEBUG
 
       if (!res.ok) throw new Error("Failed to save application");
 
-      setSuccess(true); // Show snackbar
-      setOpen(false);   // Close dialog
+      setSuccess(true);
+      setOpen(false);
 
       setTimeout(() => {
-        window.location.href = "/applications"; // Redirect to list
+        window.location.href = "/applications";
       }, 1500);
     } catch (err) {
       console.error(err);
-      alert(err.message || "Error saving application");
+      alert(err.message);
     }
   };
 
@@ -104,7 +113,13 @@ export default function AddApplication() {
             onChange={handleChange}
           />
 
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              marginTop: 16,
+            }}
+          >
             <Button variant="contained" color="primary" onClick={handleSubmit}>
               Save
             </Button>

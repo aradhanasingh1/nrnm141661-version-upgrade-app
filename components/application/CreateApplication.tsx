@@ -1,8 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import axios from 'axios'
 import ApplicationType from '../../server/types/ApplicationType'
 import PurposeType from '../../server/types/PurposeType'
 import CurrencyType from '../../server/types/CurrencyType'
+import { CircularProgress, Snackbar } from '@material-ui/core'
+
 
 import {
     Paper,
@@ -31,6 +33,8 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
 
     const [loading, setLoading] = useState(false)
     const [errorMessage, setErrorMessage] = useState<string | null>(null)
+    const [snackbarOpen, setSnackbarOpen] = useState(false)
+
 
     const submit = async () => {
 
@@ -39,6 +43,7 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
         if (!applicantEmail.trim()) return setErrorMessage("Email is required")
         if (!applicantPhone.trim()) return setErrorMessage("Phone is required")
         if (!amount || Number(amount) <= 0) return setErrorMessage("Amount must be greater than 0")
+
 
         setErrorMessage(null)
         setLoading(true)
@@ -93,7 +98,10 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                     break
 
                 case "SERVER_ERROR":
-                    setErrorMessage("Internal server error. Please try again.")
+                    if (err.response?.status === 500) {
+                        onMenuSelect('SERVER_FALLBACK')
+                        return
+                    }
                     break
 
                 default:
@@ -104,8 +112,14 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
         }
     }
 
+    useEffect(() => {
+        if (errorMessage) {
+            setSnackbarOpen(true)
+        }
+    }, [errorMessage])
+
     return (
-        <Paper style={{ padding: 24, width: '100%' }}>
+        <Paper style={{ padding: 24, width: '100%', position: 'relative' }}>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                 <Typography variant="title">
@@ -117,11 +131,38 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                 </Button>
             </div>
 
-            {errorMessage && (
-                <Typography style={{ color: 'red', marginBottom: 16 }}>
-                    {errorMessage}
-                </Typography>
+            {/* ✅ LOADING OVERLAY */}
+            {loading && (
+                <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(255,255,255,0.7)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    zIndex: 10
+                }}>
+                    <CircularProgress size={32} />
+                    <Typography style={{ marginTop: 12 }}>
+                        Creating application...
+                    </Typography>
+                </div>
             )}
+
+            {/* Snackbar */}
+            <Snackbar
+                anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+                open={snackbarOpen}
+                autoHideDuration={4000}
+                onClose={() => setSnackbarOpen(false)}
+                message={<span>{errorMessage}</span>}
+            />
+
+            {/* Form Fields */}
 
             <TextField
                 select
@@ -219,7 +260,7 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                     disabled={loading}
                     style={{ marginRight: 12 }}
                 >
-                    {loading ? "Submitting..." : "Submit"}
+                    Submit
                 </Button>
 
                 <Button
@@ -230,8 +271,12 @@ const CreateApplication: React.FC<Props> = ({ onMenuSelect }) => {
                     Cancel
                 </Button>
             </div>
+
         </Paper>
     )
+
 }
 
 export default CreateApplication
+
+

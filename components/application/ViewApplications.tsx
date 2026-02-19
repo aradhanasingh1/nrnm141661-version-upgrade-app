@@ -9,7 +9,8 @@ import {
   TableCell,
   TableBody,
   TextField,
-  Button
+  Button,
+  CircularProgress
 } from '@material-ui/core'
 
 interface Application {
@@ -63,6 +64,9 @@ const ViewApplications: React.FC<Props> = ({
       const apiError = err.response?.data?.error
 
       if (apiError) {
+        if (apiError.code === "SERVER_ERROR") {
+          onMenuSelect("SERVER_FALLBACK")
+        }
         setError(apiError.message)
       } else {
         setError("Unexpected server error")
@@ -110,6 +114,12 @@ const ViewApplications: React.FC<Props> = ({
 
       if (apiError?.code === "NOT_FOUND") {
         setError("Application not found")
+      } else if (apiError?.code === "SERVER_ERROR") {
+        if (err.response?.status === 500) {
+          onMenuSelect('SERVER_FALLBACK')
+          return
+        }
+
       } else if (apiError) {
         setError(apiError.message)
       } else {
@@ -128,6 +138,7 @@ const ViewApplications: React.FC<Props> = ({
   ============================== */
 
   return (
+
     <Paper style={{ padding: 24, width: '100%', overflowX: 'auto' }}>
 
       <Typography variant="title" gutterBottom>
@@ -149,7 +160,7 @@ const ViewApplications: React.FC<Props> = ({
           onClick={handleSearch}
           disabled={loading}
         >
-          {loading ? "Searching..." : "Search"}
+          Search
         </Button>
 
         <Button
@@ -169,51 +180,72 @@ const ViewApplications: React.FC<Props> = ({
         </Button>
       </div>
 
-      {error && (
+      {/* ✅ LOADING STATE (Same Style as AuditTrail) */}
+      {loading && (
+        <div style={{ textAlign: "center", marginTop: 40 }}>
+          <CircularProgress size={28} />
+          <Typography style={{ marginTop: 12 }}>
+            Loading applications...
+          </Typography>
+        </div>
+      )}
+
+      {/* ✅ ERROR STATE */}
+      {!loading && error && (
         <Typography color="error" style={{ marginBottom: 16 }}>
           {error}
         </Typography>
       )}
 
-      {/* Applications Table */}
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Application #</TableCell>
-            <TableCell>Name</TableCell>
-            <TableCell>Email</TableCell>
-            <TableCell>Phone</TableCell>
-            <TableCell>Amount</TableCell>
-            <TableCell>Currency</TableCell>
-            <TableCell>Type</TableCell>
-            <TableCell>Purpose</TableCell>
-            <TableCell>Description</TableCell>
-          </TableRow>
-        </TableHead>
-
-        <TableBody>
-          {applications.map(app => (
-            <TableRow
-              key={app.applicationNumber}
-              hover
-              style={{ cursor: 'pointer' }}
-              onClick={() =>
-                onMenuSelect2('APP_DETAIL', app.applicationNumber)
-              }
-            >
-              <TableCell>{app.applicationNumber}</TableCell>
-              <TableCell>{app.applicantName}</TableCell>
-              <TableCell>{app.applicantEmail}</TableCell>
-              <TableCell>{app.applicantPhone}</TableCell>
-              <TableCell>{app.amount}</TableCell>
-              <TableCell>{app.currency}</TableCell>
-              <TableCell>{app.applicationType}</TableCell>
-              <TableCell>{app.purpose}</TableCell>
-              <TableCell>{app.purposeDescription}</TableCell>
+      {/* ✅ TABLE */}
+      {!loading && !error && (
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Application #</TableCell>
+              <TableCell>Name</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Phone</TableCell>
+              <TableCell>Amount</TableCell>
+              <TableCell>Currency</TableCell>
+              <TableCell>Type</TableCell>
+              <TableCell>Purpose</TableCell>
+              <TableCell>Description</TableCell>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHead>
+
+          <TableBody>
+            {applications.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9} align="center">
+                  No applications found
+                </TableCell>
+              </TableRow>
+            )}
+
+            {applications.map(app => (
+              <TableRow
+                key={app.applicationNumber}
+                hover
+                style={{ cursor: 'pointer' }}
+                onClick={() =>
+                  onMenuSelect2('APP_DETAIL', app.applicationNumber)
+                }
+              >
+                <TableCell>{app.applicationNumber}</TableCell>
+                <TableCell>{app.applicantName}</TableCell>
+                <TableCell>{app.applicantEmail}</TableCell>
+                <TableCell>{app.applicantPhone}</TableCell>
+                <TableCell>{app.amount}</TableCell>
+                <TableCell>{app.currency}</TableCell>
+                <TableCell>{app.applicationType}</TableCell>
+                <TableCell>{app.purpose}</TableCell>
+                <TableCell>{app.purposeDescription}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
     </Paper>
   )

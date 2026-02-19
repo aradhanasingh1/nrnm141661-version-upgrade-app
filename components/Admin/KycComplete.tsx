@@ -51,6 +51,9 @@ const KycComplete: React.FC<Props> = ({
       case "INVALID_STATE":
         setError("KYC already processed.")
         break
+      case "SERVER_ERROR":
+        onMenuSelect("SERVER_FALLBACK")
+        break
       default:
         setError(apiError.message || "Something went wrong")
     }

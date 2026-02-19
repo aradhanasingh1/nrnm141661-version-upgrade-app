@@ -31,9 +31,10 @@ interface DecisionApplication {
 
 interface Props {
     onMenuSelect2: (view: string, applicationNumber: string) => void
+    onSelectMenu: (view: string) => void
 }
 
-const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
+const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2, onSelectMenu }) => {
 
     const [applications, setApplications] = useState<DecisionApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
@@ -58,7 +59,7 @@ const ApplicationDecision: React.FC<Props> = ({ onMenuSelect2 }) => {
                 setError("Application not found")
                 break
             case "SERVER_ERROR":
-                setError("Server error occurred")
+                onSelectMenu("SERVER_FALLBACK")
                 break
             default:
                 setError(apiError.message || "Something went wrong")

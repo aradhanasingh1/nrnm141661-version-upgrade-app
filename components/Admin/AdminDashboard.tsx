@@ -111,15 +111,34 @@ const AdminDashboard: React.FC = () => {
 
     } catch (err: any) {
 
+      const status = err.response?.status
       const apiError = err.response?.data?.error
 
-      if (apiError) {
-        setError(apiError.message)
-      } else {
-        setError("Unexpected server error")
+      if (status === 404 || apiError?.code === "NOT_FOUND") {
+        setError("Application not found")
+        return
       }
 
-    } finally {
+      if (status === 503 || apiError?.code === "DB_UNAVAILABLE") {
+        setError("System temporarily unavailable. Please try again later.")
+        return
+      }
+
+      if (status === 500 || apiError?.code === "SERVER_ERROR") {
+        setError("Internal server error. Please contact support.")
+        return
+      }
+
+      // Network error (server down completely)
+      if (!err.response) {
+        setError("Unable to connect to server.")
+        return
+      }
+
+      // Fallback
+      setError(apiError?.message || "Unexpected error occurred")
+    }
+    finally {
       setLoading(false)
     }
   }

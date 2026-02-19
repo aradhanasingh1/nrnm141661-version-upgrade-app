@@ -51,6 +51,9 @@ const UnderwritingComplete: React.FC<Props> = ({
       case "INVALID_STATE":
         setError("This underwriting has already been completed.")
         break
+      case "SERVER_ERROR":
+        onMenuSelect("SERVER_FALLBACK")
+        break
       default:
         setError(apiError.message || "Something went wrong")
     }

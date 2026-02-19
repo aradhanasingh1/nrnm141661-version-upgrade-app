@@ -29,9 +29,10 @@ interface UnderwritingApplication {
 
 interface Props {
     onMenuSelect2: (view: string, applicationNumber: string) => void
+    onMenuSelect: (view: string) => void
 }
 
-const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
+const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2, onMenuSelect }) => {
 
     const [applications, setApplications] = useState<UnderwritingApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
@@ -56,7 +57,7 @@ const UnderwritingApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                 setError("Application not found")
                 break
             case "SERVER_ERROR":
-                setError("Server error occurred")
+                onMenuSelect("SERVER_FALLBACK")
                 break
             default:
                 setError(apiError.message || "Something went wrong")

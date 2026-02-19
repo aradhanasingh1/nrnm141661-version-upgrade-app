@@ -111,6 +111,12 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
       case "INVALID_STATE":
         setMessage("This action has already been processed.")
         break
+      case "SERVER_ERROR":
+        if (err.response?.status === 500) {
+          onMenuSelect('SERVER_FALLBACK')
+          return
+        }
+
       default:
         setMessage(apiError.message || "Something went wrong")
     }
@@ -282,8 +288,25 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
   ============================== */
 
   if (!application) {
-    return <Typography>Loading application...</Typography>
+    return (
+      <div
+        style={{
+          height: '70vh',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'flex-start',   // 🔝 top
+          alignItems: 'center',           // ↔️ horizontal center
+          paddingTop: 40                  // little spacing from top
+        }}
+      >
+        <CircularProgress size={18} />
+        <Typography style={{ marginTop: 16 }}>
+          Processing request...
+        </Typography>
+      </div>
+    )
   }
+
 
   const activeStep = stageToStepIndex(application.currentStage)
   const DataRow = ({ label, value }: { label: string; value: any }) => (
@@ -298,7 +321,28 @@ const ApplicationDetailandStepper: React.FC<Props> = ({
   )
 
   return (
-    <div style={{ paddingBottom: 40 }}>
+
+    <div style={{ paddingBottom: 40, position: 'relative' }}>
+      {loading && (
+        <div style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(255,255,255,0.7)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }}>
+          <CircularProgress size={36} />
+          <Typography style={{ marginTop: 16 }}>
+            Processing request...
+          </Typography>
+        </div>
+      )}
 
       <Grid container alignItems="center">
         <Grid item>

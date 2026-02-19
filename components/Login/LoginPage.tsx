@@ -71,6 +71,7 @@ const LoginPage: React.FC = () => {
         }
       } else {
         setError(data.message || 'Login failed')
+
       }
     } catch (err) {
       setError('A server error occurred. Please try again.')

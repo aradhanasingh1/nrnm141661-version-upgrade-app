@@ -33,9 +33,10 @@ interface KycApplication {
 
 interface Props {
     onMenuSelect2: (view: string, applicationNumber: string) => void
+    onMenuSelect: (view: string) => void
 }
 
-const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
+const KYCApplications: React.FC<Props> = ({ onMenuSelect2, onMenuSelect }) => {
 
     const [applications, setApplications] = useState<KycApplication[]>([])
     const [searchValue, setSearchValue] = useState('')
@@ -60,7 +61,7 @@ const KYCApplications: React.FC<Props> = ({ onMenuSelect2 }) => {
                 setError("Application not found")
                 break
             case "SERVER_ERROR":
-                setError("Server error occurred")
+                onMenuSelect("SERVER_FALLBACK")
                 break
             default:
                 setError(apiError.message || "Something went wrong")

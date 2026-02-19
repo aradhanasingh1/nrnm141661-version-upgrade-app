@@ -22,6 +22,7 @@ import UnderwritingComplete from '../Admin/UnderwritingComplete'
 import ApplicationDecision from '../Admin/ApplicationDecision'
 import ApplicationAppRej from '../Admin/ApplicationAppRej'
 import AuditTrail from '../application/AuditTrail'
+import ServerErrorFallback from '../utils/ServerErrorFallback'
 
 console.log('underwriting --------->', UnderwritingApplications);
 
@@ -66,21 +67,23 @@ const DashboardLayout: React.FC<Props> = ({ children, role }) => {
       case 'USER_MGMT':
         return <UserManagement onMenuSelect={onMenuSelect} />;
       case 'KYC_APPLICATIONS':
-        return <KYCApplications onMenuSelect2={onMenuSelect2} />;
+        return <KYCApplications onMenuSelect2={onMenuSelect2} onMenuSelect={onMenuSelect} />;
       case 'APP_DETAIL':
         return <ApplicationDetailandStepper onMenuSelect={onMenuSelect} applicationNumber={applicationNumber!} />;
       case 'KYC_APP_REJ':
         return <KycComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
       case 'UNDERWRITING':
-        return <UnderwritingApplications onMenuSelect2={onMenuSelect2} />;
+        return <UnderwritingApplications onMenuSelect2={onMenuSelect2} onMenuSelect={onMenuSelect} />;
       case 'UNDERWRITING_APP_REJ':
         return <UnderwritingComplete applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
       case 'APPLICATION_DECISION':
-        return <ApplicationDecision onMenuSelect2={onMenuSelect2} />;
+        return <ApplicationDecision onMenuSelect2={onMenuSelect2} onSelectMenu={onSelectMenu} />;
       case 'DECISION_DETAIL':
         return <ApplicationAppRej applicationNumber={applicationNumber!} onMenuSelect={onMenuSelect} />;
       case 'AUDIT_TRAIL':
         return <AuditTrail applicationNumber={applicationNumber} onMenuSelect={onMenuSelect} />
+      case 'SERVER_FALLBACK':
+        return <ServerErrorFallback onMenuSelect={onMenuSelect} />
       default:
         return children;
     }

@@ -52,6 +52,9 @@ const ApplicationAppRej: React.FC<Props> = ({
       case "INVALID_STATE":
         setError("Decision already taken.")
         break
+      case "SERVER_ERROR":
+        onMenuSelect("SERVER_FALLBACK")
+        break
       default:
         setError(apiError.message || "Something went wrong")
     }

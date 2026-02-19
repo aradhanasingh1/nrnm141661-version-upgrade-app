@@ -48,8 +48,35 @@ const AuditTrail: React.FC<Props> = ({ applicationNumber, onMenuSelect }) => {
             setAuditData(res.data.data);
 
         } catch (err: any) {
-            setError("Server error while fetching audit");
-        } finally {
+
+            const status = err.response?.status
+            const apiError = err.response?.data?.error
+
+            if (status === 404 || apiError?.code === "NOT_FOUND") {
+                setError("Application not found")
+                return
+            }
+
+            if (status === 503 || apiError?.code === "DB_UNAVAILABLE") {
+                setError("System temporarily unavailable. Please try again later.")
+                return
+            }
+
+            if (status === 500 || apiError?.code === "SERVER_ERROR") {
+                onMenuSelect("SERVER_FALLBACK")
+                return
+            }
+
+            // Network error (server down completely)
+            if (!err.response) {
+                setError("Unable to connect to server.")
+                return
+            }
+
+            // Fallback
+            setError(apiError?.message || "Unexpected error occurred")
+        }
+        finally {
             setLoading(false);
         }
     };

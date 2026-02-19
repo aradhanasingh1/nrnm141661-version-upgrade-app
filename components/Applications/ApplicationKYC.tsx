@@ -10,7 +10,10 @@ import {
   FormControl,
   InputLabel,
   Select,
-  MenuItem
+  MenuItem,
+  DialogActions,
+  DialogContent,
+  Dialog
 } from '@material-ui/core'
 
 interface State {
@@ -23,6 +26,8 @@ interface State {
   apiMessage: string
   role: string
   loading: boolean
+  document: string
+  openPreview: boolean
 }
 
 class ApplicationKYC extends React.Component<any, State> {
@@ -38,7 +43,9 @@ class ApplicationKYC extends React.Component<any, State> {
       kycStatus: '',
       apiMessage: '',
       role: 'USER',
-      loading: true
+      loading: true,
+      document: '',
+      openPreview: false,
     }
   }
 
@@ -56,6 +63,7 @@ class ApplicationKYC extends React.Component<any, State> {
         idNumber: app.kyc?.idNumber || '',
         address: app.kyc?.address || '',
         kycStatus: app.kyc?.status || '',
+        document: app.kyc?.document || '',   // ✅ FIXED
         loading: false
       })
     }
@@ -84,9 +92,31 @@ class ApplicationKYC extends React.Component<any, State> {
     }
   }
 
+  handleFileUpload = (e: any) => {
+    const file = e.target.files[0]
+    if (!file) return
+
+    const reader = new FileReader()
+
+    reader.onloadend = () => {
+      this.setState({
+        document: reader.result as string
+      })
+    }
+
+    reader.readAsDataURL(file)
+  }
+
+  downloadDocument = () => {
+    const link = document.createElement('a')
+    link.href = this.state.document
+    link.download = 'kyc-document'
+    link.click()
+  }
+
   submitKYC = async () => {
     const id = this.getApplicationId()
-    const role = localStorage.getItem('role') 
+    const role = localStorage.getItem('role')
     const { idType, idNumber, address } = this.state
 
     try {
@@ -94,12 +124,13 @@ class ApplicationKYC extends React.Component<any, State> {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'x-role': role || ''   // 🔥 SEND ROLE HEADER
+          'x-role': role || ''
         },
         body: JSON.stringify({
           idType: idType,
           idNumber: idNumber,
-          address: address
+          address: address,
+          document: this.state.document
         })
       })
 
@@ -164,7 +195,9 @@ class ApplicationKYC extends React.Component<any, State> {
       kycStatus,
       apiMessage,
       role,
-      loading
+      loading,
+      document,
+      openPreview
     } = this.state
 
     if (loading) {
@@ -172,6 +205,7 @@ class ApplicationKYC extends React.Component<any, State> {
     }
 
     const isAdmin = role === 'ADMIN'
+    const isPdf = document?.includes('application/pdf')
 
     return (
       <div
@@ -184,7 +218,7 @@ class ApplicationKYC extends React.Component<any, State> {
           padding: 24
         }}
       >
-        <Paper elevation={3} style={{ width: 520, padding: 32 }}>
+        <Paper elevation={4} style={{ width: 540, padding: 32 }}>
           <Typography
             variant="title"
             style={{ marginBottom: 24, fontWeight: 600 }}
@@ -242,7 +276,36 @@ class ApplicationKYC extends React.Component<any, State> {
                 onChange={this.handleChange('address')}
               />
             </Grid>
+
+            {/* Upload / Preview Section */}
+            <Grid item xs={12}>
+              {!isAdmin && (
+                <div style={{ marginTop: 10 }}>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={this.handleFileUpload}
+                  />
+                  {document && (
+                    <Typography variant="caption" color="textSecondary">
+                      Document selected
+                    </Typography>
+                  )}
+                </div>
+              )}
+
+              {isAdmin && this.state.document && (
+                <Button
+                  variant="contained"
+                  color="primary"
+                  onClick={() => this.setState({ openPreview: true })}
+                >
+                  Preview Document
+                </Button>
+              )}
+            </Grid>
           </Grid>
+          
 
           <div
             style={{
@@ -297,6 +360,65 @@ class ApplicationKYC extends React.Component<any, State> {
             )}
           </div>
         </Paper>
+        <Dialog
+          open={openPreview}
+          onClose={() => this.setState({ openPreview: false })}
+        //   fullScreen
+        >
+          <DialogContent
+            style={{
+              background: '#f4f6f8',
+              padding: 20,
+              overflow: 'auto'
+            }}
+          >
+            <Typography
+              variant="title"
+              style={{ marginBottom: 20, fontWeight: 600 }}
+            >
+              KYC Document Preview
+            </Typography>
+
+            {this.state.document.startsWith('data:application/pdf') ? (
+              <iframe
+                src={document}
+                title="PDF Preview"
+                style={{
+                  width: '100vh',
+                  height: '60vh',
+                  border: 'none'
+                }}
+              />
+            ) : (
+              <img
+                src={document}
+                alt="KYC Document"
+                style={{
+                  width: '100%',
+                  maxHeight: '85vh',
+                  objectFit: 'contain'
+                }}
+              />
+            )}
+          </DialogContent>
+
+          <DialogActions>
+            <Button
+              onClick={this.downloadDocument}
+              color="primary"
+              variant="contained"
+            >
+              Download
+            </Button>
+
+            <Button
+              onClick={() => this.setState({ openPreview: false })}
+              variant="outlined"
+            >
+              Close
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         <Snackbar
           open={success}

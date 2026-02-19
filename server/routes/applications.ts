@@ -63,7 +63,8 @@ const updateInfoSchema = z.object({
 const kycSubmitSchema = z.object({
   idType: z.enum(['PAN', 'AADHAR', 'PASSPORT']),
   idNumber: z.string().min(1, 'ID Number is required'),
-  address: z.string().min(1, 'Address is required')
+  address: z.string().min(1, 'Address is required'),
+  document: z.string().min(1, 'Document is required')
 })
 
 const kycCompleteSchema = z.object({

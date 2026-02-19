@@ -12,12 +12,18 @@ import {
   CircularProgress,
   Tabs,
   Tab,
+  Snackbar,
 } from '@material-ui/core'
+
+import LockIcon from '@material-ui/icons/Lock'
+import CheckCircleIcon from '@material-ui/icons/CheckCircle'
+
 
 interface State {
   app: any
   loading: boolean
   activeTab: number
+  stepError: string
 }
 
 const steps = ['Info', 'KYC', 'Underwriting', 'Decision']
@@ -33,7 +39,8 @@ class ApplicationDetail extends React.Component<any, State> {
   state: State = {
     app: null,
     loading: true,
-    activeTab: 0
+    activeTab: 0,
+    stepError: ''
   }
 
   async componentDidMount() {
@@ -82,6 +89,43 @@ class ApplicationDetail extends React.Component<any, State> {
     if (stage === 'DECISION')
       window.location.href = `/application/decision?id=${id}`
   }
+
+handleStepClick = async (index: number) => {
+  const { app } = this.state
+  const id = app._id || app.id
+
+  const stageRoutes = [
+    'info',
+    'kyc',
+    'underwriting',
+    'decision'
+  ]
+
+  const targetRoute = stageRoutes[index]
+
+  try {
+    const res = await fetch(`/api/applications/${id}`)
+    const updatedApp = await res.json()
+
+    const currentStage = updatedApp.stage
+    const currentIndex = stageIndexMap[currentStage]
+
+    // 🚫 Block everything except current stage
+    if (index !== currentIndex) {
+      this.setState({
+        stepError: `Cannot access ${targetRoute.toUpperCase()} at stage ${currentStage}`
+      })
+      return
+    }
+
+    // ✅ Allow only exact stage match
+    window.location.href = `/application/${targetRoute}?id=${id}`
+
+  } catch (err) {
+    this.setState({ stepError: 'Server error' })
+  }
+}
+
 
   render() {
     const { app, loading } = this.state
@@ -193,12 +237,60 @@ class ApplicationDetail extends React.Component<any, State> {
           </Typography>
 
           <Stepper activeStep={activeStep} alternativeLabel>
-            {steps.map(step => (
-              <Step key={step}>
-                <StepLabel>{step}</StepLabel>
-              </Step>
-            ))}
-          </Stepper>
+  {steps.map((step, index) => {
+    const isFuture = index > activeStep
+    const isCompleted = index < activeStep
+    const isActive = index === activeStep
+
+    return (
+      <Step key={step} completed={isCompleted}>
+        <StepLabel
+          icon={
+            isFuture ? (
+              <LockIcon style={{ color: '#bdbdbd' }} />
+            ) : isCompleted ? (
+              <CheckCircleIcon style={{ color: '#4caf50' }} />
+            ) : isActive ? (
+              <div
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  backgroundColor: '#3f51b5',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  boxShadow: '0 0 0 4px rgba(63,81,181,0.2)',
+                  transition: 'all 0.3s ease'
+                }}
+              >
+                {index + 1}
+              </div>
+            ) : undefined
+          }
+          style={{
+            cursor: 'pointer',
+            opacity: isFuture ? 0.6 : 1
+          }}
+          onClick={() => this.handleStepClick(index)}
+        >
+          <span
+            style={{
+              fontWeight: isActive ? 600 : 400,
+              color: isActive ? '#3f51b5' : 'inherit'
+            }}
+          >
+            {step}
+          </span>
+        </StepLabel>
+      </Step>
+    )
+  })}
+</Stepper>
+
         </Paper>
 
         {/* ================= APPLICATION DETAILS ================= */}
@@ -631,6 +723,21 @@ class ApplicationDetail extends React.Component<any, State> {
     )}
   </Paper>
 )}
+
+<Snackbar
+  open={!!this.state.stepError}
+  autoHideDuration={3000}
+  onClose={() => this.setState({ stepError: '' })}
+>
+  <Paper style={{
+    padding: 12,
+    background: '#f44336',
+    color: '#fff'
+  }}>
+    {this.state.stepError}
+  </Paper>
+</Snackbar>
+
 
   </div>
 )

@@ -25,8 +25,10 @@ app.prepare().then(async () => {
   const server = express();
 
   // Middleware
-  server.use(express.json());
+  // server.use(express.json());
   server.use(cookieParser());
+  server.use(express.json({ limit: '10mb' }))
+  server.use(express.urlencoded({ extended: true, limit: '10mb' }))
 
   // --- NEW: Global CORS + OPTIONS handling ---
   server.use((req, res, next) => {

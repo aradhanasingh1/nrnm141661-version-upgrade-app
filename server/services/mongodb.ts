@@ -1,7 +1,7 @@
 import { MongoClient, Db } from 'mongodb'
 
 const url = 'mongodb://localhost:27017'
-const dbName = 'legacy_app'
+const dbName = 'legacy_app2'
 
 let db: Db | null = null
 

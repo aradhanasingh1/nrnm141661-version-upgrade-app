@@ -1,10 +1,16 @@
-const express = require('express')
-const auth = require('../middleware/auth')
+const express = require('express');
+const auth = require('../middleware/auth'); // Import the updated middleware
 
-const router = express.Router()
+const router = express.Router();
 
-router.get('/profile', auth, (req, res) => {
-  res.json({ user: req.user })
-})
+// Publicly authenticated route
+router.get('/profile', auth(), (req, res) => {
+  res.json({ user: req.user });
+});
 
-module.exports = router
+// Admin-only route
+router.get('/admin-settings', auth(['admin']), (req, res) => {
+  res.json({ message: "Welcome Admin", data: req.user });
+});
+
+module.exports = router;

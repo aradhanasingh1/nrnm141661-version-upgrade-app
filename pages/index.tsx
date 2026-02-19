@@ -1,10 +1,8 @@
-import React from 'react'
-import LoginPage from '../components/Login/LoginPage'
+import React from 'react';
+import LoginPage from '../components/Login/LoginPage';
 
-class IndexPage extends React.Component {
-  render() {
-    return <LoginPage />
-  }
-}
+const IndexPage = () => {
+  return <LoginPage />;
+};
 
-export default IndexPage
+export default IndexPage;

@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser"
 
 import authRouter from "./routes/auth"
 import profileRouter from "./routes/profile"
+import applicationsRouter from "./routes/applications"
 
 const port = 3000
 const dev = process.env.NODE_ENV !== "production"
@@ -18,13 +19,13 @@ const handle = app.getRequestHandler()
 app.prepare().then(() => {
   const server = express()
 
-  // IMPORTANT
   server.use(bodyParser.json())
   server.use(cookieParser())
 
   // API routes
   server.use("/api/auth", authRouter)
   server.use("/api/profile", profileRouter)
+  server.use("/api/applications", applicationsRouter)
 
   // Next handles pages
   server.all("*", (req, res) => handle(req, res))

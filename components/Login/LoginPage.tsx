@@ -55,7 +55,7 @@ class LoginPage extends React.Component<{}, State> {
 
       if (data.role === "ADMIN") Router.push("/admin")
       else if (data.role === "UNDERWRITER") Router.push("/underwriter")
-      else Router.push("/applications")
+      else Router.push("/dashboard")
     } catch (err) {
       this.setState({
         loading: false,

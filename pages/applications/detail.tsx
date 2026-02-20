@@ -17,6 +17,8 @@ import Stepper from "@material-ui/core/Stepper"
 import Step from "@material-ui/core/Step"
 import StepLabel from "@material-ui/core/StepLabel"
 
+import Snackbar from "@material-ui/core/Snackbar"
+
 type ApplicationType = "INDIVIDUAL" | "BUSINESS"
 type ProductType = "ACCOUNT" | "LOAN" | "CARD" | "INSURANCE"
 type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
@@ -68,11 +70,14 @@ interface ApplicationDoc {
 
 interface State {
   loading: boolean
-  error: string | null
   application: ApplicationDoc | null
 
   roleLoading: boolean
   role: RoleType
+
+  snackbarOpen: boolean
+  snackbarMsg: string
+  snackbarType: "success" | "info" | "warning" | "error"
 }
 
 /**
@@ -114,16 +119,30 @@ const maskPan = (value?: string | null) => {
 class ApplicationDetail extends React.Component<any, State> {
   state: State = {
     loading: true,
-    error: null,
     application: null,
 
     roleLoading: true,
-    role: null
+    role: null,
+
+    snackbarOpen: false,
+    snackbarMsg: "",
+    snackbarType: "info"
   }
 
   componentDidMount() {
     this.loadProfile()
     this.load()
+  }
+
+  showSnack = (
+    msg: string,
+    type: "success" | "info" | "warning" | "error" = "info"
+  ) => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
   }
 
   loadProfile = async () => {
@@ -159,7 +178,7 @@ class ApplicationDetail extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    this.setState({ loading: true, error: null })
+    this.setState({ loading: true })
 
     try {
       const token =
@@ -178,8 +197,9 @@ class ApplicationDetail extends React.Component<any, State> {
       if (!res.ok) {
         this.setState({
           loading: false,
-          error: data.message || "Failed to load application"
+          application: null
         })
+        this.showSnack(data.message || "Failed to load application", "error")
         return
       }
 
@@ -190,8 +210,9 @@ class ApplicationDetail extends React.Component<any, State> {
     } catch (err) {
       this.setState({
         loading: false,
-        error: "Network error"
+        application: null
       })
+      this.showSnack("Network error. Please try again.", "error")
     }
   }
 
@@ -290,7 +311,6 @@ class ApplicationDetail extends React.Component<any, State> {
     return 0
   }
 
-  // ✅ NEW: map step index -> stage
   getStageByIndex = (idx: number): StageType => {
     if (idx === 0) return "INFO"
     if (idx === 1) return "KYC"
@@ -298,7 +318,6 @@ class ApplicationDetail extends React.Component<any, State> {
     return "DECISION"
   }
 
-  // ✅ NEW: route based on stage
   goToStage = (stage: StageType) => {
     const app = this.state.application
     if (!app) return
@@ -313,22 +332,18 @@ class ApplicationDetail extends React.Component<any, State> {
       Router.push(`/applications/decision?id=${id}`)
   }
 
-  // ✅ NEW: step click rules (no future jump)
   isStepClickable = (stepIndex: number) => {
     const app = this.state.application
     if (!app) return false
 
-    // until role loaded, block
     if (this.state.roleLoading) return false
 
     const activeIndex = this.getStepperIndex(app.currentStage)
 
-    // block future steps
     if (stepIndex > activeIndex) return false
 
     const stage = this.getStageByIndex(stepIndex)
 
-    // role-based restriction
     const role = this.state.role
     if (!role) return false
 
@@ -377,6 +392,56 @@ class ApplicationDetail extends React.Component<any, State> {
         )}
 
         <Divider style={{ marginTop: 12 }} />
+      </div>
+    )
+  }
+
+  renderLoadingUI = () => {
+    return (
+      <div>
+        <Paper
+          style={{
+            padding: 22,
+            borderRadius: 14,
+            textAlign: "center"
+          }}
+        >
+          <CircularProgress />
+          <Typography style={{ marginTop: 14, color: "#666", fontWeight: 700 }}>
+            Loading application details...
+          </Typography>
+
+          <Typography style={{ marginTop: 6, color: "#888" }}>
+            Please wait while we fetch the latest data.
+          </Typography>
+        </Paper>
+
+        <Paper
+          style={{
+            marginTop: 18,
+            padding: 18,
+            borderRadius: 14,
+            background: "#fafafa",
+            border: "1px solid #eee"
+          }}
+        >
+          <Typography style={{ fontWeight: 800, marginBottom: 10 }}>
+            Preparing UI...
+          </Typography>
+
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <Chip label="Info" />
+            <Chip label="KYC" />
+            <Chip label="Underwriting" />
+            <Chip label="Decision" />
+          </div>
+
+          <Divider style={{ marginTop: 16, marginBottom: 14 }} />
+
+          <Typography style={{ color: "#666" }}>
+            Stepper + details are loading...
+          </Typography>
+        </Paper>
       </div>
     )
   }
@@ -802,20 +867,28 @@ class ApplicationDetail extends React.Component<any, State> {
           )}
         </div>
 
-        {this.state.loading && (
-          <Paper style={{ padding: 30, textAlign: "center" }}>
-            <CircularProgress />
-            <Typography style={{ marginTop: 14, color: "#666" }}>
-              Loading application...
-            </Typography>
-          </Paper>
-        )}
+        {/* ✅ Better Loading UI */}
+        {this.state.loading && this.renderLoadingUI()}
 
-        {!this.state.loading && this.state.error && (
-          <Paper style={{ padding: 20 }}>
-            <Typography style={{ color: "red", fontWeight: 600 }}>
-              {this.state.error}
+        {/* ✅ If no app after loading, show a clean UI */}
+        {!this.state.loading && !app && (
+          <Paper style={{ padding: 22, borderRadius: 14, textAlign: "center" }}>
+            <Typography style={{ fontWeight: 900, fontSize: 16 }}>
+              Application not available
             </Typography>
+            <Typography style={{ marginTop: 8, color: "#666" }}>
+              Please go back and try again.
+            </Typography>
+
+            <div style={{ marginTop: 14 }}>
+              <Button
+                variant="contained"
+                style={{ background: "#111", color: "white", fontWeight: 900 }}
+                onClick={() => Router.push("/applications")}
+              >
+                Go Back
+              </Button>
+            </div>
           </Paper>
         )}
 
@@ -991,6 +1064,48 @@ class ApplicationDetail extends React.Component<any, State> {
             </Paper>
           </div>
         )}
+
+        {/* ✅ Snackbar for all errors + messages */}
+        <Snackbar
+          open={this.state.snackbarOpen}
+          autoHideDuration={2800}
+          onClose={() => this.setState({ snackbarOpen: false })}
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        >
+          <Paper
+            style={{
+              padding: "12px 14px",
+              borderRadius: 12,
+              minWidth: 280,
+              maxWidth: 420,
+              background:
+                this.state.snackbarType === "error"
+                  ? "#fee2e2"
+                  : this.state.snackbarType === "success"
+                  ? "#dcfce7"
+                  : this.state.snackbarType === "warning"
+                  ? "#fef3c7"
+                  : "#e0f2fe",
+              border:
+                this.state.snackbarType === "error"
+                  ? "1px solid #fecaca"
+                  : this.state.snackbarType === "success"
+                  ? "1px solid #bbf7d0"
+                  : this.state.snackbarType === "warning"
+                  ? "1px solid #fde68a"
+                  : "1px solid #bae6fd"
+            }}
+          >
+            <Typography style={{ fontWeight: 900 }}>
+              {this.state.snackbarType.toUpperCase()}
+            </Typography>
+
+            <Typography style={{ marginTop: 4 }}>
+              {this.state.snackbarMsg}
+            </Typography>
+          </Paper>
+        </Snackbar>
+
       </AppLayout>
     )
   }

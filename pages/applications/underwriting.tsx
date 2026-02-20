@@ -12,6 +12,8 @@ import CircularProgress from "@material-ui/core/CircularProgress"
 
 import TextField from "@material-ui/core/TextField"
 import Snackbar from "@material-ui/core/Snackbar"
+import SnackbarContent from "@material-ui/core/SnackbarContent"
+
 import ExpansionPanel from "@material-ui/core/ExpansionPanel"
 import ExpansionPanelSummary from "@material-ui/core/ExpansionPanelSummary"
 import ExpansionPanelDetails from "@material-ui/core/ExpansionPanelDetails"
@@ -35,41 +37,56 @@ interface AppDoc {
 interface State {
   loading: boolean
   saving: boolean
-  error: string | null
   app: AppDoc | null
 
   income: string
   expenses: string
   creditScore: string
 
+  stageMismatch: string | null
+
   snackbarOpen: boolean
   snackbarMsg: string
+  snackbarType: "success" | "error" | "warning"
 }
 
 class UnderwritingStep extends React.Component<any, State> {
   state: State = {
     loading: true,
     saving: false,
-    error: null,
     app: null,
 
     income: "",
     expenses: "",
     creditScore: "",
 
+    stageMismatch: null,
+
     snackbarOpen: false,
-    snackbarMsg: ""
+    snackbarMsg: "",
+    snackbarType: "success"
   }
 
   componentDidMount() {
     this.load()
   }
 
+  showSnack = (
+    msg: string,
+    type: "success" | "error" | "warning" = "success"
+  ) => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
+  }
+
   load = async () => {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    this.setState({ loading: true, error: null })
+    this.setState({ loading: true, stageMismatch: null })
 
     try {
       const token =
@@ -85,11 +102,8 @@ class UnderwritingStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          loading: false,
-          error: data.message || "Failed to load application"
-        })
-        return
+        this.setState({ loading: false })
+        return this.showSnack(data.message || "Failed to load application", "error")
       }
 
       const app = data.application
@@ -97,32 +111,34 @@ class UnderwritingStep extends React.Component<any, State> {
 
       // ✅ Day 8 - hard stage block
       if (app?.currentStage !== "UNDERWRITING") {
+        const msg = `Stage mismatch: This application is currently in "${app.currentStage}" stage. Underwriting is not allowed now.`
+
         this.setState({
           loading: false,
           app,
-          error: `Stage mismatch: This application is currently in "${app.currentStage}" stage. Underwriting is not allowed now.`,
+          stageMismatch: msg,
           income: uw.income != null ? String(uw.income) : "",
           expenses: uw.expenses != null ? String(uw.expenses) : "",
           creditScore: uw.creditScore != null ? String(uw.creditScore) : ""
         })
+
+        // ✅ popup also
+        this.showSnack(msg, "warning")
         return
       }
 
       this.setState({
         loading: false,
         app,
-        error: null,
+        stageMismatch: null,
         income: uw.income != null ? String(uw.income) : "",
         expenses: uw.expenses != null ? String(uw.expenses) : "",
         creditScore: uw.creditScore != null ? String(uw.creditScore) : ""
       })
     } catch (err) {
-      this.setState({ loading: false, error: "Network error" })
+      this.setState({ loading: false })
+      return this.showSnack("Network error", "error")
     }
-  }
-
-  showSnack = (msg: string) => {
-    this.setState({ snackbarOpen: true, snackbarMsg: msg })
   }
 
   validate = () => {
@@ -146,13 +162,15 @@ class UnderwritingStep extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    // ✅ Day 8 - if stage mismatch already shown, don't allow action
-    if (this.state.error) return
+    // stage mismatch block
+    if (this.state.stageMismatch) {
+      return this.showSnack("Action not allowed due to stage mismatch", "warning")
+    }
 
     const err = this.validate()
-    if (err) return this.setState({ error: err })
+    if (err) return this.showSnack(err, "warning")
 
-    this.setState({ saving: true, error: null })
+    this.setState({ saving: true })
 
     try {
       const token =
@@ -174,27 +192,32 @@ class UnderwritingStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        // ✅ Day 8 - stage mismatch message support
         const msg =
           data?.errorCode === "STAGE_MISMATCH"
             ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
             : data.message || "Underwriting complete failed"
 
-        this.setState({
-          saving: false,
-          error: msg
-        })
-        return
+        this.setState({ saving: false })
+
+        // if stage mismatch from backend -> block UI too
+        if (data?.errorCode === "STAGE_MISMATCH") {
+          this.setState({ stageMismatch: msg })
+          this.showSnack(msg, "warning")
+          return
+        }
+
+        return this.showSnack(msg, "error")
       }
 
       this.setState({ saving: false, app: data.application })
-      this.showSnack("Underwriting completed! Moving to Decision...")
+      this.showSnack("Underwriting completed! Moving to Decision...", "success")
 
       setTimeout(() => {
         Router.push(`/applications/decision?id=${id}`)
       }, 900)
     } catch (err) {
-      this.setState({ saving: false, error: "Network error" })
+      this.setState({ saving: false })
+      return this.showSnack("Network error", "error")
     }
   }
 
@@ -255,22 +278,13 @@ class UnderwritingStep extends React.Component<any, State> {
             </div>
           )}
 
-          {/* ✅ Day 8 - stage mismatch UX */}
+          {/* ✅ Stage mismatch box */}
           {!this.state.loading &&
-            this.state.error &&
-            this.state.error.toLowerCase().includes("stage mismatch") &&
-            this.renderStageMismatchBox(this.state.error)}
+            this.state.stageMismatch &&
+            this.renderStageMismatchBox(this.state.stageMismatch)}
 
-          {/* Other errors */}
-          {!this.state.loading &&
-            this.state.error &&
-            !this.state.error.toLowerCase().includes("stage mismatch") && (
-              <Typography style={{ color: "red", marginBottom: 12 }}>
-                {this.state.error}
-              </Typography>
-            )}
-
-          {!this.state.loading && app && !this.state.error?.includes("Stage mismatch") && (
+          {/* Main form */}
+          {!this.state.loading && app && !this.state.stageMismatch && (
             <>
               <Paper
                 style={{
@@ -304,6 +318,7 @@ class UnderwritingStep extends React.Component<any, State> {
                         label="Income *"
                         value={this.state.income}
                         onChange={e => this.setState({ income: e.target.value })}
+                        disabled={this.state.saving}
                       />
                     </Grid>
 
@@ -315,6 +330,7 @@ class UnderwritingStep extends React.Component<any, State> {
                         onChange={e =>
                           this.setState({ expenses: e.target.value })
                         }
+                        disabled={this.state.saving}
                       />
                     </Grid>
 
@@ -326,6 +342,7 @@ class UnderwritingStep extends React.Component<any, State> {
                         onChange={e =>
                           this.setState({ creditScore: e.target.value })
                         }
+                        disabled={this.state.saving}
                       />
                     </Grid>
                   </Grid>
@@ -350,7 +367,7 @@ class UnderwritingStep extends React.Component<any, State> {
                     background: "#111",
                     color: "white"
                   }}
-                  disabled={this.state.saving || !!this.state.error}
+                  disabled={this.state.saving}
                   onClick={this.complete}
                 >
                   {this.state.saving ? "Completing..." : "Complete Underwriting"}
@@ -360,12 +377,26 @@ class UnderwritingStep extends React.Component<any, State> {
           )}
         </Paper>
 
+        {/* ✅ TOP RIGHT POPUPS */}
         <Snackbar
           open={this.state.snackbarOpen}
-          message={this.state.snackbarMsg}
           autoHideDuration={2500}
           onClose={() => this.setState({ snackbarOpen: false })}
-        />
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        >
+          <SnackbarContent
+            message={this.state.snackbarMsg}
+            style={{
+              fontWeight: 900,
+              background:
+                this.state.snackbarType === "success"
+                  ? "#2e7d32"
+                  : this.state.snackbarType === "warning"
+                  ? "#ed6c02"
+                  : "#d32f2f"
+            }}
+          />
+        </Snackbar>
       </AppLayout>
     )
   }

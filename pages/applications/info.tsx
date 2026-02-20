@@ -17,6 +17,7 @@ import Select from "@material-ui/core/Select"
 import MenuItem from "@material-ui/core/MenuItem"
 
 import Snackbar from "@material-ui/core/Snackbar"
+import SnackbarContent from "@material-ui/core/SnackbarContent"
 
 type StageType = "INFO" | "KYC" | "UNDERWRITING" | "DECISION"
 
@@ -73,6 +74,7 @@ interface State {
 
   snackbarOpen: boolean
   snackbarMsg: string
+  snackbarType: "SUCCESS" | "ERROR"
 }
 
 const maskAadhaar = (v: string) => {
@@ -122,11 +124,24 @@ class InfoStep extends React.Component<any, State> {
     nomineeDob: "",
 
     snackbarOpen: false,
-    snackbarMsg: ""
+    snackbarMsg: "",
+    snackbarType: "SUCCESS"
   }
 
   componentDidMount() {
     this.load()
+  }
+
+  showSnack = (msg: string, type: "SUCCESS" | "ERROR" = "SUCCESS") => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
+  }
+
+  closeSnack = () => {
+    this.setState({ snackbarOpen: false })
   }
 
   load = async () => {
@@ -140,10 +155,9 @@ class InfoStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          loading: false,
-          error: data.message || "Failed to load application"
-        })
+        const msg = data.message || "Failed to load application"
+        this.setState({ loading: false, error: msg })
+        this.showSnack(msg, "ERROR")
         return
       }
 
@@ -152,10 +166,11 @@ class InfoStep extends React.Component<any, State> {
 
       // ✅ Day 8 - hard stage block
       if (app?.currentStage !== "INFO") {
+        const msg = `Stage mismatch: This application is currently in "${app.currentStage}" stage. Info step is not allowed now.`
         this.setState({
           loading: false,
           app,
-          error: `Stage mismatch: This application is currently in "${app.currentStage}" stage. Info step is not allowed now.`,
+          error: msg,
 
           addressLine1: info.addressLine1 || "",
           addressLine2: info.addressLine2 || "",
@@ -187,6 +202,8 @@ class InfoStep extends React.Component<any, State> {
           nomineeRelation: info.nomineeRelation || "",
           nomineeDob: info.nomineeDob || ""
         })
+
+        this.showSnack(msg, "ERROR")
         return
       }
 
@@ -226,12 +243,10 @@ class InfoStep extends React.Component<any, State> {
         nomineeDob: info.nomineeDob || ""
       })
     } catch (err) {
-      this.setState({ loading: false, error: "Network error" })
+      const msg = "Network error"
+      this.setState({ loading: false, error: msg })
+      this.showSnack(msg, "ERROR")
     }
-  }
-
-  showSnack = (msg: string) => {
-    this.setState({ snackbarOpen: true, snackbarMsg: msg })
   }
 
   validate = () => {
@@ -277,12 +292,20 @@ class InfoStep extends React.Component<any, State> {
     if (!id) return
 
     // ✅ Day 8 - block submit if stage mismatch already shown
-    if (this.state.error && this.state.error.toLowerCase().includes("stage mismatch")) {
+    if (
+      this.state.error &&
+      this.state.error.toLowerCase().includes("stage mismatch")
+    ) {
+      this.showSnack("You can't submit in wrong stage.", "ERROR")
       return
     }
 
     const err = this.validate()
-    if (err) return this.setState({ error: err })
+    if (err) {
+      this.setState({ error: err })
+      this.showSnack(err, "ERROR")
+      return
+    }
 
     this.setState({ saving: true, error: null })
 
@@ -329,17 +352,20 @@ class InfoStep extends React.Component<any, State> {
             : data.message || "Submit failed"
 
         this.setState({ saving: false, error: msg })
+        this.showSnack(msg, "ERROR")
         return
       }
 
       this.setState({ saving: false })
-      this.showSnack("Info saved successfully! Moving to KYC...")
+      this.showSnack("Info saved successfully! Moving to KYC...", "SUCCESS")
 
       setTimeout(() => {
         Router.push(`/applications/kyc?id=${id}`)
       }, 900)
     } catch (err) {
-      this.setState({ saving: false, error: "Network error" })
+      const msg = "Network error"
+      this.setState({ saving: false, error: msg })
+      this.showSnack(msg, "ERROR")
     }
   }
 
@@ -377,7 +403,9 @@ class InfoStep extends React.Component<any, State> {
           <Button
             variant="outlined"
             onClick={() =>
-              Router.push(`/applications/detail?id=${this.props.router?.query?.id}`)
+              Router.push(
+                `/applications/detail?id=${this.props.router?.query?.id}`
+              )
             }
           >
             Go Back to Application
@@ -392,8 +420,7 @@ class InfoStep extends React.Component<any, State> {
     const app = this.state.app
     const kyc = app?.kyc
 
-    const infoLocked =
-      kyc?.status === "SUBMITTED" || kyc?.status === "COMPLETED"
+    const infoLocked = kyc?.status === "SUBMITTED" || kyc?.status === "COMPLETED"
 
     const stageMismatch =
       !!this.state.error &&
@@ -418,9 +445,7 @@ class InfoStep extends React.Component<any, State> {
           </Typography>
 
           {infoLocked && (
-            <Typography
-              style={{ marginTop: 10, color: "#b26a00", fontWeight: 700 }}
-            >
+            <Typography style={{ marginTop: 10, color: "#b26a00", fontWeight: 700 }}>
               INFO is locked because KYC was already submitted.
             </Typography>
           )}
@@ -434,14 +459,9 @@ class InfoStep extends React.Component<any, State> {
           )}
 
           {/* ✅ Day 8 - stage mismatch UI */}
-          {!this.state.loading && stageMismatch && this.renderStageMismatchBox(this.state.error as string)}
-
-          {/* Other errors */}
-          {!this.state.loading && this.state.error && !stageMismatch && (
-            <Typography style={{ color: "red", marginBottom: 12 }}>
-              {this.state.error}
-            </Typography>
-          )}
+          {!this.state.loading &&
+            stageMismatch &&
+            this.renderStageMismatchBox(this.state.error as string)}
 
           {!this.state.loading && app && !stageMismatch && (
             <>
@@ -475,9 +495,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 1 *"
                     value={this.state.addressLine1}
-                    onChange={e =>
-                      this.setState({ addressLine1: e.target.value })
-                    }
+                    onChange={e => this.setState({ addressLine1: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -487,9 +505,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 2"
                     value={this.state.addressLine2}
-                    onChange={e =>
-                      this.setState({ addressLine2: e.target.value })
-                    }
+                    onChange={e => this.setState({ addressLine2: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -519,9 +535,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Postal Code *"
                     value={this.state.postalCode}
-                    onChange={e =>
-                      this.setState({ postalCode: e.target.value })
-                    }
+                    onChange={e => this.setState({ postalCode: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -557,9 +571,7 @@ class InfoStep extends React.Component<any, State> {
                     <InputLabel>Gender *</InputLabel>
                     <Select
                       value={this.state.gender}
-                      onChange={e =>
-                        this.setState({ gender: e.target.value as any })
-                      }
+                      onChange={e => this.setState({ gender: e.target.value as any })}
                     >
                       <MenuItem value="MALE">Male</MenuItem>
                       <MenuItem value="FEMALE">Female</MenuItem>
@@ -612,12 +624,8 @@ class InfoStep extends React.Component<any, State> {
                   <TextField
                     fullWidth
                     label="PAN Number *"
-                    value={
-                      infoLocked ? maskPan(this.state.panNumber) : this.state.panNumber
-                    }
-                    onChange={e =>
-                      this.setState({ panNumber: e.target.value.toUpperCase() })
-                    }
+                    value={infoLocked ? maskPan(this.state.panNumber) : this.state.panNumber}
+                    onChange={e => this.setState({ panNumber: e.target.value.toUpperCase() })}
                     inputProps={{ maxLength: 10 }}
                     disabled={formDisabled}
                   />
@@ -633,9 +641,7 @@ class InfoStep extends React.Component<any, State> {
                     <Select
                       value={this.state.employmentStatus}
                       onChange={e =>
-                        this.setState({
-                          employmentStatus: e.target.value as any
-                        })
+                        this.setState({ employmentStatus: e.target.value as any })
                       }
                     >
                       <MenuItem value="EMPLOYED">Employed</MenuItem>
@@ -651,9 +657,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Employer Name"
                     value={this.state.employerName}
-                    onChange={e =>
-                      this.setState({ employerName: e.target.value })
-                    }
+                    onChange={e => this.setState({ employerName: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -663,9 +667,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Annual Income *"
                     value={this.state.annualIncome}
-                    onChange={e =>
-                      this.setState({ annualIncome: e.target.value })
-                    }
+                    onChange={e => this.setState({ annualIncome: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -701,9 +703,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Account Number *"
                     value={this.state.accountNumber}
-                    onChange={e =>
-                      this.setState({ accountNumber: e.target.value })
-                    }
+                    onChange={e => this.setState({ accountNumber: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -729,9 +729,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Nominee Name *"
                     value={this.state.nomineeName}
-                    onChange={e =>
-                      this.setState({ nomineeName: e.target.value })
-                    }
+                    onChange={e => this.setState({ nomineeName: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -741,9 +739,7 @@ class InfoStep extends React.Component<any, State> {
                     fullWidth
                     label="Nominee Relationship *"
                     value={this.state.nomineeRelation}
-                    onChange={e =>
-                      this.setState({ nomineeRelation: e.target.value })
-                    }
+                    onChange={e => this.setState({ nomineeRelation: e.target.value })}
                     disabled={formDisabled}
                   />
                 </Grid>
@@ -766,9 +762,7 @@ class InfoStep extends React.Component<any, State> {
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                     <Button
                       variant="outlined"
-                      onClick={() =>
-                        Router.push(`/applications/detail?id=${id}`)
-                      }
+                      onClick={() => Router.push(`/applications/detail?id=${id}`)}
                     >
                       Back
                     </Button>
@@ -797,12 +791,22 @@ class InfoStep extends React.Component<any, State> {
           )}
         </Paper>
 
+        {/* ✅ RIGHT TOP POP */}
         <Snackbar
           open={this.state.snackbarOpen}
-          message={this.state.snackbarMsg}
-          autoHideDuration={2500}
-          onClose={() => this.setState({ snackbarOpen: false })}
-        />
+          autoHideDuration={2600}
+          onClose={this.closeSnack}
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        >
+          <SnackbarContent
+            style={{
+              background:
+                this.state.snackbarType === "SUCCESS" ? "#16a34a" : "#dc2626",
+              fontWeight: 800
+            }}
+            message={this.state.snackbarMsg}
+          />
+        </Snackbar>
       </AppLayout>
     )
   }

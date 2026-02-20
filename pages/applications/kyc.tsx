@@ -17,6 +17,8 @@ import Select from "@material-ui/core/Select"
 import MenuItem from "@material-ui/core/MenuItem"
 
 import Snackbar from "@material-ui/core/Snackbar"
+import SnackbarContent from "@material-ui/core/SnackbarContent"
+
 import Chip from "@material-ui/core/Chip"
 import Switch from "@material-ui/core/Switch"
 import FormControlLabel from "@material-ui/core/FormControlLabel"
@@ -39,7 +41,6 @@ interface State {
   saving: boolean
   completing: boolean
   retrying: boolean
-  error: string | null
   app: AppDoc | null
 
   idType: "AADHAAR" | "PAN" | "PASSPORT" | "DRIVING_LICENSE"
@@ -56,6 +57,7 @@ interface State {
 
   snackbarOpen: boolean
   snackbarMsg: string
+  snackbarType: "success" | "error" | "warning"
 }
 
 class KycStep extends React.Component<any, State> {
@@ -64,7 +66,6 @@ class KycStep extends React.Component<any, State> {
     saving: false,
     completing: false,
     retrying: false,
-    error: null,
     app: null,
 
     idType: "AADHAAR",
@@ -80,29 +81,35 @@ class KycStep extends React.Component<any, State> {
     simulateVerified: true,
 
     snackbarOpen: false,
-    snackbarMsg: ""
+    snackbarMsg: "",
+    snackbarType: "success"
   }
 
   componentDidMount() {
     this.load()
   }
 
+  showSnack = (msg: string, type: "success" | "error" | "warning" = "success") => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
+  }
+
   load = async () => {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    this.setState({ loading: true, error: null })
+    this.setState({ loading: true })
 
     try {
       const res = await fetch(`/api/applications/${id}`)
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          loading: false,
-          error: data.message || "Failed to load application"
-        })
-        return
+        this.setState({ loading: false })
+        return this.showSnack(data.message || "Failed to load application", "error")
       }
 
       const app = data.application
@@ -123,12 +130,9 @@ class KycStep extends React.Component<any, State> {
         country: kyc.country || "India"
       })
     } catch (err) {
-      this.setState({ loading: false, error: "Network error" })
+      this.setState({ loading: false })
+      return this.showSnack("Network error", "error")
     }
-  }
-
-  showSnack = (msg: string) => {
-    this.setState({ snackbarOpen: true, snackbarMsg: msg })
   }
 
   validate = () => {
@@ -151,9 +155,9 @@ class KycStep extends React.Component<any, State> {
     if (!id) return
 
     const err = this.validate()
-    if (err) return this.setState({ error: err })
+    if (err) return this.showSnack(err, "warning")
 
-    this.setState({ saving: true, error: null })
+    this.setState({ saving: true })
 
     try {
       const res = await fetch(`/api/applications/${id}/kyc/submit`, {
@@ -175,17 +179,15 @@ class KycStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          saving: false,
-          error: data.message || "KYC submit failed"
-        })
-        return
+        this.setState({ saving: false })
+        return this.showSnack(data.message || "KYC submit failed", "error")
       }
 
       this.setState({ saving: false, app: data.application })
-      this.showSnack("KYC submitted successfully!")
+      this.showSnack("KYC submitted successfully!", "success")
     } catch (err) {
-      this.setState({ saving: false, error: "Network error" })
+      this.setState({ saving: false })
+      return this.showSnack("Network error", "error")
     }
   }
 
@@ -193,7 +195,7 @@ class KycStep extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    this.setState({ completing: true, error: null })
+    this.setState({ completing: true })
 
     try {
       const res = await fetch(`/api/applications/${id}/kyc/complete`, {
@@ -207,25 +209,23 @@ class KycStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          completing: false,
-          error: data.message || "KYC completion failed"
-        })
-        return
+        this.setState({ completing: false })
+        return this.showSnack(data.message || "KYC completion failed", "error")
       }
 
       this.setState({ completing: false, app: data.application })
 
       if (this.state.simulateVerified) {
-        this.showSnack("KYC VERIFIED! Moving to Underwriting...")
+        this.showSnack("KYC VERIFIED! Moving to Underwriting...", "success")
         setTimeout(() => {
           Router.push(`/applications/underwriting?id=${id}`)
         }, 900)
       } else {
-        this.showSnack("KYC FAILED. Application is now rejected.")
+        this.showSnack("KYC FAILED. Application is now rejected.", "error")
       }
     } catch (err) {
-      this.setState({ completing: false, error: "Network error" })
+      this.setState({ completing: false })
+      return this.showSnack("Network error", "error")
     }
   }
 
@@ -233,7 +233,7 @@ class KycStep extends React.Component<any, State> {
     const id = this.props.router?.query?.id
     if (!id) return
 
-    this.setState({ retrying: true, error: null })
+    this.setState({ retrying: true })
 
     try {
       const res = await fetch(`/api/applications/${id}/kyc/retry`, {
@@ -244,17 +244,15 @@ class KycStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          retrying: false,
-          error: data.message || "Retry failed"
-        })
-        return
+        this.setState({ retrying: false })
+        return this.showSnack(data.message || "Retry failed", "error")
       }
 
       this.setState({ retrying: false, app: data.application })
-      this.showSnack("Admin override done. KYC reset.")
+      this.showSnack("Admin override done. KYC reset.", "success")
     } catch (err) {
-      this.setState({ retrying: false, error: "Network error" })
+      this.setState({ retrying: false })
+      return this.showSnack("Network error", "error")
     }
   }
 
@@ -309,11 +307,9 @@ class KycStep extends React.Component<any, State> {
 
     const rejected = app?.currentStatus === "REJECTED"
 
-    // IMPORTANT:
-    // Normal users cannot update after rejected.
-    // Admin can reset using retry endpoint.
     const isAdmin =
-      this.props?.user?.role === "ADMIN" || this.props?.auth?.user?.role === "ADMIN"
+      this.props?.user?.role === "ADMIN" ||
+      this.props?.auth?.user?.role === "ADMIN"
 
     return (
       <AppLayout title="KYC Step">
@@ -336,12 +332,6 @@ class KycStep extends React.Component<any, State> {
             <div style={{ padding: 20 }}>
               <CircularProgress />
             </div>
-          )}
-
-          {!this.state.loading && this.state.error && (
-            <Typography style={{ color: "red", marginBottom: 12 }}>
-              {this.state.error}
-            </Typography>
           )}
 
           {!this.state.loading && app && (
@@ -388,7 +378,9 @@ class KycStep extends React.Component<any, State> {
                     <InputLabel>ID Type *</InputLabel>
                     <Select
                       value={this.state.idType}
-                      onChange={e => this.setState({ idType: e.target.value as any })}
+                      onChange={e =>
+                        this.setState({ idType: e.target.value as any })
+                      }
                       disabled={rejected && !isAdmin}
                     >
                       <MenuItem value="AADHAAR">Aadhaar</MenuItem>
@@ -418,7 +410,9 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 1 *"
                     value={this.state.addressLine1}
-                    onChange={e => this.setState({ addressLine1: e.target.value })}
+                    onChange={e =>
+                      this.setState({ addressLine1: e.target.value })
+                    }
                     disabled={rejected && !isAdmin}
                   />
                 </Grid>
@@ -428,7 +422,9 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Address Line 2"
                     value={this.state.addressLine2}
-                    onChange={e => this.setState({ addressLine2: e.target.value })}
+                    onChange={e =>
+                      this.setState({ addressLine2: e.target.value })
+                    }
                     disabled={rejected && !isAdmin}
                   />
                 </Grid>
@@ -458,7 +454,9 @@ class KycStep extends React.Component<any, State> {
                     fullWidth
                     label="Postal Code *"
                     value={this.state.postalCode}
-                    onChange={e => this.setState({ postalCode: e.target.value })}
+                    onChange={e =>
+                      this.setState({ postalCode: e.target.value })
+                    }
                     disabled={rejected && !isAdmin}
                   />
                 </Grid>
@@ -482,12 +480,20 @@ class KycStep extends React.Component<any, State> {
                     control={
                       <Switch
                         checked={this.state.simulateVerified}
-                        onChange={e => this.setState({ simulateVerified: e.target.checked })}
+                        onChange={e =>
+                          this.setState({
+                            simulateVerified: e.target.checked
+                          })
+                        }
                         color="primary"
                         disabled={rejected && !isAdmin}
                       />
                     }
-                    label={this.state.simulateVerified ? "Verified (Success)" : "Failed (Reject)"}
+                    label={
+                      this.state.simulateVerified
+                        ? "Verified (Success)"
+                        : "Failed (Reject)"
+                    }
                   />
                 </Grid>
 
@@ -497,7 +503,11 @@ class KycStep extends React.Component<any, State> {
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                     <Button
                       variant="outlined"
-                      disabled={this.state.saving || this.state.completing || this.state.retrying}
+                      disabled={
+                        this.state.saving ||
+                        this.state.completing ||
+                        this.state.retrying
+                      }
                       onClick={() => Router.push(`/applications/detail?id=${id}`)}
                     >
                       Cancel
@@ -535,13 +545,19 @@ class KycStep extends React.Component<any, State> {
                         color: "white"
                       }}
                     >
-                      {this.state.completing ? "Completing..." : "Complete (Simulate)"}
+                      {this.state.completing
+                        ? "Completing..."
+                        : "Complete (Simulate)"}
                     </Button>
 
                     {isAdmin && rejected && (
                       <Button
                         variant="contained"
-                        disabled={this.state.retrying || this.state.saving || this.state.completing}
+                        disabled={
+                          this.state.retrying ||
+                          this.state.saving ||
+                          this.state.completing
+                        }
                         onClick={this.retryKycAdmin}
                         style={{
                           fontWeight: 900,
@@ -565,12 +581,26 @@ class KycStep extends React.Component<any, State> {
           )}
         </Paper>
 
+        {/* ✅ SNACKBAR POPUP FOR ALL ERRORS + SUCCESS */}
         <Snackbar
           open={this.state.snackbarOpen}
-          message={this.state.snackbarMsg}
           autoHideDuration={2500}
           onClose={() => this.setState({ snackbarOpen: false })}
-        />
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        >
+          <SnackbarContent
+            message={this.state.snackbarMsg}
+            style={{
+              fontWeight: 900,
+              background:
+                this.state.snackbarType === "success"
+                  ? "#2e7d32"
+                  : this.state.snackbarType === "warning"
+                  ? "#ed6c02"
+                  : "#d32f2f"
+            }}
+          />
+        </Snackbar>
       </AppLayout>
     )
   }

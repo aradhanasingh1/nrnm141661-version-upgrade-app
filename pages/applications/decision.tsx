@@ -44,6 +44,7 @@ interface State {
 
   snackbarOpen: boolean
   snackbarMsg: string
+  snackbarType: "SUCCESS" | "ERROR"
 }
 
 class DecisionStep extends React.Component<any, State> {
@@ -59,11 +60,24 @@ class DecisionStep extends React.Component<any, State> {
     confirmType: null,
 
     snackbarOpen: false,
-    snackbarMsg: ""
+    snackbarMsg: "",
+    snackbarType: "SUCCESS"
   }
 
   componentDidMount() {
     this.load()
+  }
+
+  showSnack = (msg: string, type: "SUCCESS" | "ERROR" = "SUCCESS") => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
+  }
+
+  closeSnack = () => {
+    this.setState({ snackbarOpen: false })
   }
 
   load = async () => {
@@ -86,10 +100,9 @@ class DecisionStep extends React.Component<any, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          loading: false,
-          error: data.message || "Failed to load application"
-        })
+        const msg = data.message || "Failed to load application"
+        this.setState({ loading: false, error: msg })
+        this.showSnack(msg, "ERROR")
         return
       }
 
@@ -97,11 +110,13 @@ class DecisionStep extends React.Component<any, State> {
 
       // ✅ Day 8 - hard stage block
       if (app?.currentStage !== "DECISION") {
+        const msg = `Stage mismatch: This application is currently in "${app.currentStage}" stage. Decision is not allowed now.`
         this.setState({
           loading: false,
           app,
-          error: `Stage mismatch: This application is currently in "${app.currentStage}" stage. Decision is not allowed now.`
+          error: msg
         })
+        this.showSnack(msg, "ERROR")
         return
       }
 
@@ -111,12 +126,10 @@ class DecisionStep extends React.Component<any, State> {
         error: null
       })
     } catch (err) {
-      this.setState({ loading: false, error: "Network error" })
+      const msg = "Network error"
+      this.setState({ loading: false, error: msg })
+      this.showSnack(msg, "ERROR")
     }
-  }
-
-  showSnack = (msg: string) => {
-    this.setState({ snackbarOpen: true, snackbarMsg: msg })
   }
 
   openConfirm = (type: "APPROVE" | "REJECT") => {
@@ -132,7 +145,10 @@ class DecisionStep extends React.Component<any, State> {
     if (!id) return
 
     // ✅ Day 8 - if stage mismatch already shown, don't allow action
-    if (this.state.error) return
+    if (this.state.error) {
+      this.showSnack("Action blocked due to stage mismatch.", "ERROR")
+      return
+    }
 
     this.setState({ saving: true, error: null })
 
@@ -156,21 +172,21 @@ class DecisionStep extends React.Component<any, State> {
             ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
             : data.message || "Approval failed"
 
-        this.setState({
-          saving: false,
-          error: msg
-        })
+        this.setState({ saving: false, error: msg })
+        this.showSnack(msg, "ERROR")
         return
       }
 
       this.setState({ saving: false, app: data.application })
-      this.showSnack("Application APPROVED!")
+      this.showSnack("Application APPROVED!", "SUCCESS")
 
       setTimeout(() => {
         Router.push(`/applications/detail?id=${id}`)
       }, 900)
     } catch (err) {
-      this.setState({ saving: false, error: "Network error" })
+      const msg = "Network error"
+      this.setState({ saving: false, error: msg })
+      this.showSnack(msg, "ERROR")
     }
   }
 
@@ -179,10 +195,16 @@ class DecisionStep extends React.Component<any, State> {
     if (!id) return
 
     // ✅ Day 8 - if stage mismatch already shown, don't allow action
-    if (this.state.error) return
+    if (this.state.error) {
+      this.showSnack("Action blocked due to stage mismatch.", "ERROR")
+      return
+    }
 
     if (!this.state.rejectReason.trim()) {
-      return this.setState({ error: "Reject reason is required" })
+      const msg = "Reject reason is required"
+      this.setState({ error: msg })
+      this.showSnack(msg, "ERROR")
+      return
     }
 
     this.setState({ saving: true, error: null })
@@ -208,21 +230,21 @@ class DecisionStep extends React.Component<any, State> {
             ? `Stage mismatch: expected "${data.expectedStage}", but current is "${data.currentStage}".`
             : data.message || "Reject failed"
 
-        this.setState({
-          saving: false,
-          error: msg
-        })
+        this.setState({ saving: false, error: msg })
+        this.showSnack(msg, "ERROR")
         return
       }
 
       this.setState({ saving: false, app: data.application })
-      this.showSnack("Application REJECTED!")
+      this.showSnack("Application REJECTED!", "SUCCESS")
 
       setTimeout(() => {
         Router.push(`/applications/detail?id=${id}`)
       }, 900)
     } catch (err) {
-      this.setState({ saving: false, error: "Network error" })
+      const msg = "Network error"
+      this.setState({ saving: false, error: msg })
+      this.showSnack(msg, "ERROR")
     }
   }
 
@@ -292,7 +314,9 @@ class DecisionStep extends React.Component<any, State> {
           <Button
             variant="outlined"
             onClick={() =>
-              Router.push(`/applications/detail?id=${this.props.router?.query?.id}`)
+              Router.push(
+                `/applications/detail?id=${this.props.router?.query?.id}`
+              )
             }
           >
             Go Back to Application
@@ -308,6 +332,10 @@ class DecisionStep extends React.Component<any, State> {
 
     const finalApproved = app?.currentStatus === "APPROVED"
     const finalRejected = app?.currentStatus === "REJECTED"
+
+    const stageMismatch =
+      !!this.state.error &&
+      this.state.error.toLowerCase().includes("stage mismatch")
 
     return (
       <AppLayout title="Decision Step">
@@ -334,20 +362,10 @@ class DecisionStep extends React.Component<any, State> {
 
           {/* ✅ Day 8 - stage mismatch UX */}
           {!this.state.loading &&
-            this.state.error &&
-            this.state.error.toLowerCase().includes("stage mismatch") &&
-            this.renderStageMismatchBox(this.state.error)}
+            stageMismatch &&
+            this.renderStageMismatchBox(this.state.error as string)}
 
-          {/* Other errors */}
-          {!this.state.loading &&
-            this.state.error &&
-            !this.state.error.toLowerCase().includes("stage mismatch") && (
-              <Typography style={{ color: "red", marginBottom: 12 }}>
-                {this.state.error}
-              </Typography>
-            )}
-
-          {!this.state.loading && app && !this.state.error?.includes("Stage mismatch") && (
+          {!this.state.loading && app && !stageMismatch && (
             <>
               <Paper
                 style={{
@@ -376,9 +394,7 @@ class DecisionStep extends React.Component<any, State> {
                     fullWidth
                     label="Reject Reason (required if reject)"
                     value={this.state.rejectReason}
-                    onChange={e =>
-                      this.setState({ rejectReason: e.target.value })
-                    }
+                    onChange={e => this.setState({ rejectReason: e.target.value })}
                     style={{ marginBottom: 16 }}
                     disabled={this.state.saving || !!this.state.error}
                   />
@@ -444,14 +460,21 @@ class DecisionStep extends React.Component<any, State> {
           </DialogActions>
         </Dialog>
 
-        {/* SNACKBAR */}
+        {/* ✅ RIGHT TOP POP */}
         <Snackbar
           open={this.state.snackbarOpen}
-          autoHideDuration={2500}
-          onClose={() => this.setState({ snackbarOpen: false })}
-          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+          autoHideDuration={2600}
+          onClose={this.closeSnack}
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
         >
-          <SnackbarContent message={this.state.snackbarMsg} />
+          <SnackbarContent
+            style={{
+              background:
+                this.state.snackbarType === "SUCCESS" ? "#16a34a" : "#dc2626",
+              fontWeight: 800
+            }}
+            message={this.state.snackbarMsg}
+          />
         </Snackbar>
       </AppLayout>
     )

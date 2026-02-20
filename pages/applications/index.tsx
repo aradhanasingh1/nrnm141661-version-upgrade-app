@@ -28,7 +28,8 @@ import Divider from "@material-ui/core/Divider"
 import Chip from "@material-ui/core/Chip"
 import IconButton from "@material-ui/core/IconButton"
 import Menu from "@material-ui/core/Menu"
-import Grid from "@material-ui/core/Grid"
+
+import Snackbar from "@material-ui/core/Snackbar"
 
 import MoreVertIcon from "@material-ui/icons/MoreVert"
 import RefreshIcon from "@material-ui/icons/Refresh"
@@ -66,11 +67,11 @@ type ColumnKey =
   | "createdAt"
 
 type SortDir = "ASC" | "DESC"
+type SnackType = "error" | "success" | "warning" | "info"
 
 interface State {
   loading: boolean
   applications: AppDoc[]
-  error: string | null
 
   // create dialog
   dialogOpen: boolean
@@ -105,13 +106,17 @@ interface State {
   // column menu
   menuAnchor: HTMLElement | null
   activeColumn: ColumnKey | null
+
+  // snackbar
+  snackbarOpen: boolean
+  snackbarMsg: string
+  snackbarType: SnackType
 }
 
 class ApplicationsPage extends React.Component<{}, State> {
   state: State = {
     loading: true,
     applications: [],
-    error: null,
 
     dialogOpen: false,
     createLoading: false,
@@ -139,25 +144,122 @@ class ApplicationsPage extends React.Component<{}, State> {
     pageSize: 7,
 
     menuAnchor: null,
-    activeColumn: null
+    activeColumn: null,
+
+    snackbarOpen: false,
+    snackbarMsg: "",
+    snackbarType: "info"
   }
 
   componentDidMount() {
     this.loadApplications()
   }
 
+  // ---------------------------
+  // Snackbar helpers
+  // ---------------------------
+  showSnack = (msg: string, type: SnackType = "info") => {
+    this.setState({
+      snackbarOpen: true,
+      snackbarMsg: msg,
+      snackbarType: type
+    })
+  }
+
+  closeSnack = () => {
+    this.setState({ snackbarOpen: false })
+  }
+
+  getSnackStyle = () => {
+    const t = this.state.snackbarType
+
+    if (t === "error")
+      return {
+        background: "#fee2e2",
+        border: "1px solid #fecaca",
+        color: "#7f1d1d"
+      }
+
+    if (t === "success")
+      return {
+        background: "#dcfce7",
+        border: "1px solid #bbf7d0",
+        color: "#14532d"
+      }
+
+    if (t === "warning")
+      return {
+        background: "#fef3c7",
+        border: "1px solid #fde68a",
+        color: "#78350f"
+      }
+
+    return {
+      background: "#e0f2fe",
+      border: "1px solid #bae6fd",
+      color: "#0c4a6e"
+    }
+  }
+
+  // ---------------------------
+  // Central API error handler
+  // ---------------------------
+  handleApiError = async (res: Response, data: any) => {
+    const status = res.status
+    const errorCode = data?.errorCode
+    const message = data?.message || "Something went wrong"
+
+    // 401
+    if (status === 401) {
+      Router.push(`/error?code=401&msg=${encodeURIComponent(message)}`)
+      return true
+    }
+
+    // 403
+    if (status === 403) {
+      Router.push(`/error?code=403&msg=${encodeURIComponent(message)}`)
+      return true
+    }
+
+    // 404
+    if (status === 404) {
+      Router.push(`/error?code=404&msg=${encodeURIComponent(message)}`)
+      return true
+    }
+
+    // Stage mismatch (optional)
+    if (errorCode === "STAGE_MISMATCH") {
+      Router.push(`/error?code=409&msg=${encodeURIComponent(message)}`)
+      return true
+    }
+
+    // 500+
+    if (status >= 500) {
+      Router.push(`/error?code=500&msg=${encodeURIComponent(message)}`)
+      return true
+    }
+
+    return false
+  }
+
+  // ---------------------------
+  // API
+  // ---------------------------
   loadApplications = async () => {
-    this.setState({ loading: true, error: null })
+    this.setState({ loading: true })
 
     try {
       const res = await fetch("/api/applications")
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          loading: false,
-          error: data.message || "Failed to load applications"
-        })
+        this.setState({ loading: false })
+
+        const redirected = await this.handleApiError(res, data)
+        if (!redirected) {
+          this.showSnack(data.message || "Failed to load applications", "error")
+        }
+
         return
       }
 
@@ -166,10 +268,8 @@ class ApplicationsPage extends React.Component<{}, State> {
         applications: data.applications || []
       })
     } catch (err) {
-      this.setState({
-        loading: false,
-        error: "Network error"
-      })
+      this.setState({ loading: false })
+      Router.push(`/error?code=500&msg=${encodeURIComponent("Network error")}`)
     }
   }
 
@@ -177,7 +277,6 @@ class ApplicationsPage extends React.Component<{}, State> {
     this.setState({
       dialogOpen: true,
       createLoading: false,
-      error: null,
 
       firstName: "",
       lastName: "",
@@ -191,7 +290,7 @@ class ApplicationsPage extends React.Component<{}, State> {
   }
 
   closeDialog = () => {
-    this.setState({ dialogOpen: false, error: null })
+    this.setState({ dialogOpen: false })
   }
 
   createApplication = async () => {
@@ -206,18 +305,18 @@ class ApplicationsPage extends React.Component<{}, State> {
       country
     } = this.state
 
-    if (!firstName.trim()) return this.setState({ error: "First name required" })
-    if (!lastName.trim()) return this.setState({ error: "Last name required" })
-    if (!email.trim()) return this.setState({ error: "Email required" })
-    if (!phone.trim()) return this.setState({ error: "Phone required" })
-    if (!country.trim()) return this.setState({ error: "Country required" })
+    if (!firstName.trim()) return this.showSnack("First name required", "warning")
+    if (!lastName.trim()) return this.showSnack("Last name required", "warning")
+    if (!email.trim()) return this.showSnack("Email required", "warning")
+    if (!phone.trim()) return this.showSnack("Phone required", "warning")
+    if (!country.trim()) return this.showSnack("Country required", "warning")
 
     const parsedAmount = Number(amountRequested)
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      return this.setState({ error: "Amount must be a number > 0" })
+      return this.showSnack("Amount must be a number > 0", "warning")
     }
 
-    this.setState({ createLoading: true, error: null })
+    this.setState({ createLoading: true })
 
     try {
       const res = await fetch("/api/applications", {
@@ -238,10 +337,13 @@ class ApplicationsPage extends React.Component<{}, State> {
       const data = await res.json()
 
       if (!res.ok) {
-        this.setState({
-          createLoading: false,
-          error: data.message || "Create failed"
-        })
+        this.setState({ createLoading: false })
+
+        const redirected = await this.handleApiError(res, data)
+        if (!redirected) {
+          this.showSnack(data.message || "Create failed", "error")
+        }
+
         return
       }
 
@@ -250,12 +352,11 @@ class ApplicationsPage extends React.Component<{}, State> {
         dialogOpen: false
       })
 
+      this.showSnack("Application created successfully", "success")
       await this.loadApplications()
     } catch (err) {
-      this.setState({
-        createLoading: false,
-        error: "Network error"
-      })
+      this.setState({ createLoading: false })
+      Router.push(`/error?code=500&msg=${encodeURIComponent("Network error")}`)
     }
   }
 
@@ -264,7 +365,7 @@ class ApplicationsPage extends React.Component<{}, State> {
   }
 
   // ---------------------------
-  //  Column menu
+  // Column menu
   // ---------------------------
   openColumnMenu = (e: React.MouseEvent, column: ColumnKey) => {
     e.stopPropagation()
@@ -307,7 +408,7 @@ class ApplicationsPage extends React.Component<{}, State> {
   }
 
   // ---------------------------
-  //  Chip styles
+  // Chip styles
   // ---------------------------
   getStageChipStyle = (stage: StageType) => {
     if (stage === "INFO") return { background: "#e3f2fd", color: "#1565c0" }
@@ -327,7 +428,7 @@ class ApplicationsPage extends React.Component<{}, State> {
   }
 
   // ---------------------------
-  //  Filtering + sorting
+  // Filtering + sorting
   // ---------------------------
   applySearchFilterSort = (apps: AppDoc[]): AppDoc[] => {
     const {
@@ -387,7 +488,7 @@ class ApplicationsPage extends React.Component<{}, State> {
   }
 
   // ---------------------------
-  //  Render
+  // Render
   // ---------------------------
   render() {
     const filteredApps = this.applySearchFilterSort(this.state.applications)
@@ -414,12 +515,18 @@ class ApplicationsPage extends React.Component<{}, State> {
           }}
         >
           <div>
-            <Typography style={{ fontWeight: 1000, color: "#6b7280", fontSize: 20 }}>
+            <Typography
+              style={{
+                fontWeight: 1000,
+                color: "#6b7280",
+                fontSize: 20
+              }}
+            >
               Manage and track onboarding applications
             </Typography>
           </div>
 
-          {/* COMMON SEARCH BAR (BETWEEN TITLE AND BUTTONS) */}
+          {/* COMMON SEARCH BAR */}
           <div
             style={{
               flex: 1,
@@ -466,6 +573,7 @@ class ApplicationsPage extends React.Component<{}, State> {
             <Button
               variant="outlined"
               onClick={this.loadApplications}
+              disabled={this.state.loading}
               style={{
                 borderRadius: 12,
                 fontWeight: 900,
@@ -495,7 +603,7 @@ class ApplicationsPage extends React.Component<{}, State> {
 
         <Divider style={{ marginBottom: 16 }} />
 
-        {/* TABLE CONTAINER (FIXED HEIGHT) */}
+        {/* TABLE CONTAINER */}
         <Paper
           style={{
             borderRadius: 18,
@@ -546,30 +654,27 @@ class ApplicationsPage extends React.Component<{}, State> {
             )}
           </div>
 
-          {/* LOADING */}
+          {/* LOADING UI */}
           {this.state.loading && (
-            <div style={{ padding: 22 }}>
+            <div
+              style={{
+                padding: 50,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 14
+              }}
+            >
               <CircularProgress />
-            </div>
-          )}
-
-          {/* ERROR */}
-          {!this.state.loading && this.state.error && (
-            <div style={{ padding: 18 }}>
-              <Typography style={{ color: "#b91c1c", fontWeight: 900 }}>
-                {this.state.error}
+              <Typography style={{ color: "#64748b", fontWeight: 900 }}>
+                Loading applications...
               </Typography>
             </div>
           )}
 
-          {/* TABLE (SCROLL INSIDE FIXED HEIGHT) */}
-          {!this.state.loading && !this.state.error && (
-            <div
-              style={{
-                height: 320, // FIXED SIZE HERE
-                overflowY: "auto"
-              }}
-            >
+          {/* TABLE */}
+          {!this.state.loading && (
+            <div style={{ height: 320, overflowY: "auto" }}>
               <Table stickyHeader>
                 <TableHead>
                   <TableRow>
@@ -663,7 +768,7 @@ class ApplicationsPage extends React.Component<{}, State> {
           )}
 
           {/* PAGINATION */}
-          {!this.state.loading && !this.state.error && (
+          {!this.state.loading && (
             <div
               style={{
                 padding: 14,
@@ -683,7 +788,11 @@ class ApplicationsPage extends React.Component<{}, State> {
                   variant="outlined"
                   disabled={page <= 1}
                   onClick={() => this.setState({ page: page - 1 })}
-                  style={{ borderRadius: 12, fontWeight: 900, textTransform: "none" }}
+                  style={{
+                    borderRadius: 12,
+                    fontWeight: 900,
+                    textTransform: "none"
+                  }}
                 >
                   Prev
                 </Button>
@@ -692,7 +801,11 @@ class ApplicationsPage extends React.Component<{}, State> {
                   variant="outlined"
                   disabled={page >= totalPages}
                   onClick={() => this.setState({ page: page + 1 })}
-                  style={{ borderRadius: 12, fontWeight: 900, textTransform: "none" }}
+                  style={{
+                    borderRadius: 12,
+                    fontWeight: 900,
+                    textTransform: "none"
+                  }}
                 >
                   Next
                 </Button>
@@ -828,19 +941,10 @@ class ApplicationsPage extends React.Component<{}, State> {
                 onChange={e => this.setState({ country: e.target.value })}
               />
             </div>
-
-            {this.state.error && (
-              <Typography style={{ marginTop: 12, color: "red" }}>
-                {this.state.error}
-              </Typography>
-            )}
           </DialogContent>
 
           <DialogActions>
-            <Button
-              onClick={this.closeDialog}
-              disabled={this.state.createLoading}
-            >
+            <Button onClick={this.closeDialog} disabled={this.state.createLoading}>
               Cancel
             </Button>
 
@@ -854,6 +958,31 @@ class ApplicationsPage extends React.Component<{}, State> {
             </Button>
           </DialogActions>
         </Dialog>
+
+        {/* SNACKBAR */}
+        <Snackbar
+          open={this.state.snackbarOpen}
+          autoHideDuration={2800}
+          onClose={this.closeSnack}
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        >
+          <Paper
+            style={{
+              padding: "12px 14px",
+              borderRadius: 12,
+              minWidth: 280,
+              maxWidth: 420,
+            }}
+          >
+            <Typography style={{ fontWeight: 1000 }}>
+              {this.state.snackbarType.toUpperCase()}
+            </Typography>
+
+            <Typography style={{ marginTop: 4, fontWeight: 800 }}>
+              {this.state.snackbarMsg}
+            </Typography>
+          </Paper>
+        </Snackbar>
       </AppLayout>
     )
   }
@@ -906,7 +1035,6 @@ class ApplicationsPage extends React.Component<{}, State> {
     const col = this.state.activeColumn
     if (!col) return null
 
-    // Only show filter options for specific columns
     if (col === "currentStage") {
       return (
         <>
@@ -971,7 +1099,6 @@ class ApplicationsPage extends React.Component<{}, State> {
       )
     }
 
-    // default: no filter for this column
     return (
       <MenuItem disabled style={{ opacity: 0.7 }}>
         No filter options for this column

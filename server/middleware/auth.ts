@@ -25,8 +25,22 @@ const apiError = (
   })
 }
 
+const getToken = (req: any) => {
+  // 1) cookie token
+  const cookieToken = req.cookies?.token
+  if (cookieToken) return cookieToken
+
+  // 2) Authorization: Bearer <token>
+  const authHeader = req.headers?.authorization || ""
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    return authHeader.replace("Bearer ", "").trim()
+  }
+
+  return null
+}
+
 export default function auth(req: any, res: Response, next: NextFunction) {
-  const token = req.cookies?.token
+  const token = getToken(req)
 
   if (!token) {
     return apiError(res, 401, "UNAUTHORIZED", "Unauthorized")
